@@ -42,6 +42,9 @@
     calendrier: ['M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M3 10h18', 'M8 3v4', 'M16 3v4'],
     bas: ['M6 9l6 6 6-6'],
     deplacer: ['M5 12h14', 'M13 6l6 6-6 6', 'M5 5v14'],
+    enveloppe: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M3.5 6.5L12 13l8.5-6.5'],
+    dossier: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
+    document: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h4'],
     etiquette: ['M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z', 'M7 7h.01'],
     loupe: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M20 20l-4.2-4.2'],
     signet: ['M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'],
@@ -1803,7 +1806,7 @@
     ouvrirPopover(ancre, h('div', { class: 'menu-liste', role: 'menu' },
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); editerTache(t, texteEl); } }, icone('crayon'), 'Modifier le texte'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); ouvrirImagesTache(t); } }, icone('image'), t.images ? `Images (${t.images})…` : 'Ajouter une image…'),
-      h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); editerLienTache(t, ancre); } }, icone('lien'), t.lien ? 'Modifier le lien…' : 'Ajouter un lien…'),
+      h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); editerLiensTache(t, ancre); } }, icone('lien'), (t.liens || []).length ? `Liens (${t.liens.length})…` : 'Ajouter un lien…'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuRecurrence(ancre, t); } }, icone('recurrence'), t.recurrence ? 'Modifier la répétition…' : 'Répéter…'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuCouleurTache(ancre, t); } }, h('span', { class: 'coche' }, h('span', { class: 'point fond-couleur', 'data-couleur': t.couleur || 'blanc' })), 'Couleur…'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuDeplacerTache(ancre, t); } }, icone('deplacer'), 'Déplacer vers un autre projet…'),
@@ -2085,27 +2088,114 @@
     });
   }
 
-  function lienTache(t) {
-    if (t.lien && /^https?:\/\//i.test(t.lien)) {
-      const { nom } = decrireLien(t.lien);
-      return h('span', { class: 'lien-tache-zone' },
-        h('a', { class: 'lien-tache', href: t.lien, target: '_blank', rel: 'noopener noreferrer', title: `Ouvrir : ${nom}`, 'aria-label': `Ouvrir le lien de la tâche (${nom})` }, icone('lien', 14, 2.2)),
-        h('button', { type: 'button', class: 'lien-modifier', 'aria-label': 'Modifier le lien de la tâche', title: 'Modifier le lien', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => editerLienTache(t, e.currentTarget) }, icone('bas', 12, 2.4)));
-    }
-    return h('button', { type: 'button', class: 'rec-bouton lien-bouton', 'aria-label': 'Ajouter un lien à cette tâche', title: 'Ajouter un lien', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => editerLienTache(t, e.currentTarget) }, icone('lien', 14, 2.2));
+  /* ---------- Liens d'une tâche (2.18) : plusieurs, chacun avec son icône ---------- */
+
+  /** Sorte de lien → icône : courriel Gmail, dossier Drive, document Google, autre. */
+  function sorteLien(url) {
+    let u;
+    try { u = new URL(url); } catch { return 'lien'; }
+    const hote = u.hostname.replace(/^www\./, '');
+    if (hote === 'mail.google.com') return 'enveloppe';
+    if (hote === 'drive.google.com') return /\/folders\//.test(u.pathname) ? 'dossier' : 'document';
+    if (hote === 'docs.google.com') return 'document';
+    return 'lien';
+  }
+  const nomLien = (l) => l.nom || decrireLien(l.url).nom;
+  const liensOk = (t) => (t.liens || []).filter((l) => /^https?:\/\//i.test(l.url));
+
+  /** Icônes cliquables des liens (au plus `max`, puis « +n »). */
+  function iconesLiens(t, max, surPlus) {
+    const liens = liensOk(t);
+    const montres = liens.length > max ? liens.slice(0, max - 1) : liens;
+    const reste = liens.length - montres.length;
+    return [
+      ...montres.map((l) => h('a', {
+        class: 'lien-tache', href: l.url, target: '_blank', rel: 'noopener noreferrer', 'data-sorte': sorteLien(l.url),
+        title: `Ouvrir : ${nomLien(l)}`, 'aria-label': `Ouvrir le lien : ${nomLien(l)}`,
+      }, icone(sorteLien(l.url), 14, 2.1))),
+      reste > 0 ? h('button', { type: 'button', class: 'liens-plus', title: `${reste} autre${reste > 1 ? 's' : ''} lien${reste > 1 ? 's' : ''}`, 'aria-label': `Voir les ${liens.length} liens`, onclick: surPlus }, `+${reste}`) : null,
+    ];
   }
 
-  function editerLienTache(t, ancre) {
-    editerLien(ancre, {
-      titre: 'de la tâche', actuel: t.lien, aide: 'Une icône 🔗 apparaîtra au bout de la tâche. Pour un courriel : ouvre-le dans Gmail et copie l’adresse de la page.',
-      enregistrer: async (v) => {
-        const r = await essayer(() => api('tache_modifier', { methode: 'POST', donnees: { id: t.id, lien: v } }));
-        if (!r) return null;
-        Object.assign(t, r.tache);
-        if (!editionActive) rendre();
-        return v ? t.lien : null;
-      },
-    });
+  function lienTache(t) {
+    if (liensOk(t).length) {
+      const zone = h('span', { class: 'lien-tache-zone' });
+      const ouvrir = (e) => editerLiensTache(t, e.currentTarget);
+      ajouter(zone, [
+        ...iconesLiens(t, 4, ouvrir),
+        h('button', { type: 'button', class: 'lien-modifier', 'aria-label': 'Gérer les liens de la tâche', title: 'Ajouter ou modifier des liens', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: ouvrir }, icone('bas', 12, 2.4)),
+      ]);
+      return zone;
+    }
+    return h('button', { type: 'button', class: 'rec-bouton lien-bouton', 'aria-label': 'Ajouter un lien à cette tâche', title: 'Ajouter un lien', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => editerLiensTache(t, e.currentTarget) }, icone('lien', 14, 2.2));
+  }
+
+  /** Fenêtre « Liens de la tâche » : la liste (nom facultatif, retirer), et un champ pour en ajouter. */
+  function editerLiensTache(t, ancre) {
+    const liste = liensOk(t).map((l) => ({ ...l }));
+    const zone = h('ul', { class: 'liens-liste' });
+    const champ = h('input', { type: 'url', class: 'champ-petit champ-lien', inputmode: 'url', placeholder: 'Coller un lien : courriel Gmail, dossier Drive, site web…', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Adresse du lien à ajouter' });
+    const apercu = h('p', { class: 'lien-apercu' });
+    const aide = 'Pour un courriel : ouvre-le dans Gmail et copie l’adresse de la page.';
+    const majApercu = () => {
+      const v = champ.value.trim();
+      if (!v) { apercu.textContent = liste.length >= Noyau.MAX_LIENS ? `Maximum atteint (${Noyau.MAX_LIENS} liens).` : aide; return; }
+      const d = decrireLien(/^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`);
+      apercu.textContent = d.hote ? `→ ${d.nom} — Entrée pour l’ajouter` : 'Adresse à vérifier';
+    };
+    const remplir = (focusNom = -1) => {
+      zone.replaceChildren(...liste.map((l, i) => {
+        const nom = h('input', { type: 'text', class: 'champ-petit lien-nom', value: l.nom, maxlength: '80', placeholder: decrireLien(l.url).nom, 'aria-label': `Nom du lien ${i + 1} (facultatif)`, title: 'Nom facultatif, ex. « Courriel de Julie, 1er déc. »' });
+        nom.addEventListener('input', () => { l.nom = nom.value; });
+        nom.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); champ.focus(); } });
+        if (i === focusNom) setTimeout(() => nom.focus());
+        return h('li', { class: 'lien-ligne', 'data-sorte': sorteLien(l.url) },
+          h('a', { class: 'lien-tache', 'data-sorte': sorteLien(l.url), href: l.url, target: '_blank', rel: 'noopener noreferrer', title: `Ouvrir : ${decrireLien(l.url).nom}`, 'aria-label': `Ouvrir : ${nomLien(l)}` }, icone(sorteLien(l.url), 15, 2.1)),
+          nom,
+          h('button', { type: 'button', class: 'bouton-icone lien-retirer', 'aria-label': `Retirer le lien ${nomLien(l)}`, title: 'Retirer ce lien', onclick: () => { liste.splice(i, 1); remplir(); majApercu(); } }, icone('fermer', 14, 2.2)));
+      }));
+      if (!liste.length) zone.append(h('li', { class: 'liens-vide' }, 'Aucun lien pour l’instant.'));
+    };
+    const ajouterChamp = () => {
+      const v = champ.value.trim();
+      if (!v) return true;
+      if (liste.length >= Noyau.MAX_LIENS) { toast(`Au plus ${Noyau.MAX_LIENS} liens par tâche.`, { erreur: true }); return false; }
+      let url;
+      try { url = Noyau.lienValide(v); } catch (e) { toast(e.message || 'Ce lien n’est pas une adresse web valide.', { erreur: true }); return false; }
+      if (liste.some((l) => l.url === url)) { toast('Ce lien est déjà dans la liste.'); champ.value = ''; majApercu(); return true; }
+      liste.push({ url, nom: '' });
+      champ.value = '';
+      remplir(liste.length - 1);
+      majApercu();
+      return true;
+    };
+    champ.addEventListener('input', majApercu);
+    champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ajouterChamp(); } });
+    champ.addEventListener('paste', () => setTimeout(() => { if (/^\S+$/.test(champ.value.trim()) && /^https?:\/\//i.test(champ.value.trim())) ajouterChamp(); }, 0));
+    const enregistrer = async () => {
+      if (!ajouterChamp()) return;
+      const avant = JSON.stringify(liensOk(t).map((l) => [l.url, l.nom || '']));
+      const apres = liste.map((l) => ({ url: l.url, nom: l.nom.trim() }));
+      fermerPopover(true);
+      if (JSON.stringify(apres.map((l) => [l.url, l.nom])) === avant) return;
+      const r = await essayer(() => api('tache_modifier', { methode: 'POST', donnees: { id: t.id, liens: apres } }));
+      if (!r) return;
+      Object.assign(t, r.tache);
+      if (!editionActive) rendre();
+      toast(apres.length ? `${apres.length} lien${apres.length > 1 ? 's' : ''} sur la tâche` : 'Liens retirés');
+    };
+    remplir();
+    majApercu();
+    ouvrirPopover(ancre, [
+      h('div', { class: 'popover-titre' }, 'Liens de la tâche'),
+      zone,
+      h('div', { class: 'liens-ajout' }, champ, h('button', { type: 'button', class: 'bouton', onclick: () => { ajouterChamp(); champ.focus(); } }, icone('plus', 14), 'Ajouter')),
+      apercu,
+      h('div', { class: 'pied-pop' },
+        h('button', { type: 'button', class: 'bouton bouton-texte', onclick: () => fermerPopover(true) }, 'Annuler'),
+        h('button', { type: 'button', class: 'bouton bouton-principal', onclick: enregistrer }, 'Enregistrer')),
+    ], { titre: 'Liens de la tâche', classe: 'pop-lien pop-liens' });
+    champ.focus();
   }
 
 
@@ -2719,7 +2809,7 @@
             t.couleur && t.couleur !== 'blanc' ? h('span', { class: 'pastille-fixe', 'data-couleur': t.couleur, title: `Couleur : ${COULEURS[t.couleur]?.nom}` }, h('span', { class: 'rond' })) : null,
             texte,
             t.images ? h('button', { type: 'button', class: 'image-tache', title: `${t.images} image${t.images > 1 ? 's' : ''}`, 'aria-label': `Voir les images (${t.images})`, onclick: () => ouvrirImagesTache(t) }, icone('image', 14, 2), h('span', null, String(t.images))) : null,
-            t.lien && /^https?:\/\//i.test(t.lien) ? h('a', { class: 'lien-tache', href: t.lien, target: '_blank', rel: 'noopener noreferrer', title: `Ouvrir : ${decrireLien(t.lien).nom}`, 'aria-label': `Ouvrir le lien (${decrireLien(t.lien).nom})` }, icone('lien', 14, 2.2)) : null,
+            liensOk(t).length ? h('span', { class: 'lien-tache-zone' }, iconesLiens(t, 12)) : null,
             t.recurrence && h('span', { class: 'rec' }, icone('recurrence', 12, 2.2), libelleRecurrence(t.recurrence)),
             h('span', { class: 'meta', title: `Créée le ${dateLongue(lireDate(t.cree_le))}` }, `créée ${dateCourte(lireDate(t.cree_le))}`),
             h('span', { class: 'meta fort', title: `Finalisée le ${dateLongue(lireDate(t.finalise_le))}` }, `finalisée ${dateCourte(lireDate(t.finalise_le))}`),

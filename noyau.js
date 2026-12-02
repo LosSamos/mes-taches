@@ -125,6 +125,39 @@
     return u.href;
   }
 
+  /** Liens d'une tâche (2.18) : [{ url, nom }] ; `nom` facultatif (ex. « Courriel de Julie »). Maximum 12. */
+  const MAX_LIENS = 12;
+  function liensValides(v) {
+    if (v === null || v === undefined) return [];
+    if (!Array.isArray(v)) throw new ErreurNoyau('Liste de liens invalide.');
+    const vus = new Set(), r = [];
+    for (const x of v) {
+      const brut = typeof x === 'string' ? { url: x } : x;
+      if (!brut || typeof brut !== 'object') continue;
+      const url = lienValide(brut.url);
+      if (!url || vus.has(url)) continue;
+      vus.add(url);
+      r.push({ url, nom: String(brut.nom ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) });
+    }
+    if (r.length > MAX_LIENS) throw new ErreurNoyau(`Au plus ${MAX_LIENS} liens par tâche.`);
+    return r;
+  }
+  /** Liens d'une tâche, y compris l'ancien lien unique (avant 2.18). */
+  function liensDe(t) {
+    if (Array.isArray(t.liens)) return t.liens.map((l) => ({ url: l.url, nom: l.nom || '' }));
+    return t.lien ? [{ url: t.lien, nom: '' }] : [];
+  }
+  /** Liens lus dans un fichier d'échange : on garde ce qui est valide, sans faire échouer l'import. */
+  function liensImport(t) {
+    const brut = Array.isArray(t.liens) ? t.liens : t.lien ? [t.lien] : [];
+    const r = [];
+    for (const x of brut) {
+      try { r.push(...liensValides([x])); } catch { /* lien illisible : ignoré */ }
+      if (r.length >= MAX_LIENS) break;
+    }
+    return r.filter((l, i) => r.findIndex((y) => y.url === l.url) === i);
+  }
+
   /* ---------- Groupements : liste modifiable (gardée dans les réglages, qui suivent les appareils) ---------- */
 
   function listeGroupements() {
@@ -382,7 +415,8 @@
   };
   const versTache = (t) => {
     const { maj: _m, copie_uid: _c, ...reste } = t;
-    return { ...reste, uid: t.id, recurrence: copie(t.recurrence) || null, couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, images: compteImages().get(t.id) || 0 };
+    const liens = liensDe(t);
+    return { ...reste, uid: t.id, recurrence: copie(t.recurrence) || null, couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, images: compteImages().get(t.id) || 0, liens, lien: liens[0]?.url || null };
   };
   const parOrdre = (a, b) => a.ordre - b.ordre || (a.cree_le < b.cree_le ? -1 : a.cree_le > b.cree_le ? 1 : 0) || (a.id < b.id ? -1 : 1);
 
@@ -536,7 +570,8 @@
       const t = tacheDe(e.id);
       if ('texte' in e) t.texte = texteTache(e.texte);
       if ('recurrence' in e) t.recurrence = recurrenceValider(e.recurrence);
-      if ('lien' in e) t.lien = lienValide(e.lien);
+      if ('liens' in e) { t.liens = liensValides(e.liens); t.lien = t.liens[0]?.url || null; }
+      else if ('lien' in e) { const l = lienValide(e.lien); t.liens = l ? [{ url: l, nom: '' }] : []; t.lien = l; }
       if ('couleur' in e) {
         const c = couleurTacheValide(e.couleur);
         if (c !== (t.couleur || 'blanc')) { t.couleur = c; t.couleur_depuis = c === 'blanc' ? null : maintenant(); }
@@ -559,7 +594,7 @@
             id: copieUid, projet_id: t.projet_id, texte: t.texte, ordre: t.ordre,
             cree_le: `${prochaine} 00:00:00`, finalise_le: null,
             recurrence: r.type === 'date' ? null : r, copie_uid: null,
-            couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, lien: t.lien || null,
+            couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, lien: t.lien || null, liens: liensDe(t),
           });
         }
       }
@@ -925,7 +960,7 @@
       taches: taches.map((t) => ({
         uid: t.id, projet_uid: t.projet_id, texte: t.texte, ordre: t.ordre, cree_le: t.cree_le,
         finalise_le: t.finalise_le, recurrence: t.recurrence || null, copie_uid: t.copie_uid || null,
-        couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, lien: t.lien || null,
+        couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, lien: liensDe(t)[0]?.url || null, liens: liensDe(t),
       })),
       couleurs: couleurs ? historique([...ids]).map((c) => ({ projet_uid: c.projet_id, couleur: c.couleur, le: c.le })) : [],
     };
@@ -956,11 +991,11 @@
       const s = String(v ?? '');
       return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const lignes = [['Projet', 'Groupement', 'Couleur du projet', 'Tâche', 'Créée le', 'Finalisée le', 'Récurrence', 'Couleur de la tâche']];
+    const lignes = [['Projet', 'Groupement', 'Couleur du projet', 'Tâche', 'Créée le', 'Finalisée le', 'Récurrence', 'Couleur de la tâche', 'Liens']];
     for (const t of d.taches) {
       const p = projets[t.projet_uid] || { titre: '', groupement: '', couleur: '' };
       lignes.push([p.titre, p.groupement, p.couleur, texteBrut(t.texte), t.cree_le, t.finalise_le || '', libelleRecurrence(t.recurrence),
-        t.couleur && t.couleur !== 'blanc' ? t.couleur : '']);
+        t.couleur && t.couleur !== 'blanc' ? t.couleur : '', (t.liens || []).map((l) => (l.nom ? `${l.nom} : ${l.url}` : l.url)).join(' | ')]);
     }
     return '﻿' + lignes.map((l) => l.map(cellule).join(';')).join('\n') + '\n';
   }
@@ -1147,7 +1182,7 @@
         recurrence: recurrenceValider(t.recurrence ?? null), copie_uid: t.copie_uid ? chaineUid(t.copie_uid) : null,
         couleur: COULEURS.includes(t.couleur) && t.couleur !== 'gris' ? t.couleur : 'blanc',
         couleur_depuis: COULEURS.includes(t.couleur) && t.couleur !== 'gris' && t.couleur !== 'blanc' ? (() => { try { return dateHeure(t.couleur_depuis, true); } catch { return null; } })() : null,
-        lien: (() => { try { return lienValide(t.lien); } catch { return null; } })(),
+        liens: liensImport(t),
       });
     }
     const couleurs = [];
@@ -1250,7 +1285,7 @@
       ajouterEnregistrement('taches', {
         id: t.uid, projet_id: t.projet_uid, texte: t.texte, ordre: t.ordre, cree_le: t.cree_le,
         finalise_le: t.finalise_le, recurrence: t.recurrence, copie_uid: t.copie_uid,
-        couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, lien: t.lien || null,
+        couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, ...(() => { const l = Array.isArray(t.liens) ? t.liens : liensImport(t); return { lien: l[0]?.url || null, liens: l }; })(),
       });
       stats.taches_ajoutees++;
     }
@@ -1284,8 +1319,8 @@
    * ======================================================= */
 
   window.Noyau = {
-    VERSION_APP: '2.17.1',
-    GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
+    VERSION_APP: '2.18.0',
+    MAX_LIENS, lienValide, GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
     get groupements() { return groupementsAffiches(); },
     JOURS_IMAGES: 31,
     api,

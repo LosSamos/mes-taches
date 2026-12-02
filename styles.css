@@ -1046,3 +1046,22 @@ a.aj-ev-titre:hover { text-decoration: underline; }
 .tuile.cible-depot { box-shadow: 0 0 0 2px var(--encre), var(--ombre, 0 1px 2px rgba(28, 27, 25, .06)); }
 .tuile.cible-depot .taches:empty { min-height: 36px; }
 .tuile .taches:has(> .tache-place:only-child) { padding-top: 4px; padding-bottom: 4px; }
+
+/* ---------- Plusieurs liens par tâche (2.18) ---------- */
+.lien-tache-zone { gap: 0; }
+.lien-tache[data-sorte="enveloppe"] { color: #C5221F; }
+.lien-tache[data-sorte="dossier"], .lien-tache[data-sorte="document"] { color: #1A73E8; }
+.liens-plus { flex: none; height: 22px; min-width: 24px; padding: 0 4px; border: 0; border-radius: 6px; background: var(--fond); color: var(--texte-doux); font-size: 11px; font-weight: 700; }
+.liens-plus:hover { background: var(--bordure); color: var(--encre); }
+.pop-liens { width: min(440px, calc(100vw - 16px)); }
+.liens-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
+.lien-ligne { display: flex; align-items: center; gap: 6px; }
+.lien-ligne .lien-tache { width: 30px; height: 32px; }
+.lien-nom { flex: 1 1 auto; min-width: 0; min-height: 34px; font-size: 13.5px; }
+.lien-retirer { flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--texte-doux); }
+.lien-retirer:hover { background: var(--fond); color: var(--erreur); }
+.liens-vide { font-size: 13px; color: var(--texte-doux); padding: 2px 0; }
+.liens-ajout { display: flex; gap: 6px; align-items: center; }
+.liens-ajout .champ-lien { flex: 1 1 auto; min-width: 0; }
+.liens-ajout .bouton { flex: none; min-height: 40px; }
+@media print { .liens-plus { display: none !important; } }
