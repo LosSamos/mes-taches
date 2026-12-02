@@ -2029,6 +2029,7 @@
     let u;
     try { u = new URL(url); } catch { return { nom: 'Lien', hote: '' }; }
     const hote = u.hostname.replace(/^www\./, '');
+    if (hote === 'mail.google.com') return { nom: /#[^/]+\/.+/.test(u.hash) ? 'Courriel Gmail' : 'Gmail', hote };
     if (hote === 'drive.google.com') return { nom: /\/folders\//.test(u.pathname) ? 'Dossier Google Drive' : 'Fichier Google Drive', hote };
     if (hote === 'docs.google.com') {
       const type = u.pathname.split('/')[1];
@@ -2048,7 +2049,7 @@
 
   /** Petite fenêtre pour ajouter, modifier ou retirer un lien (projet ou tâche). */
   function editerLien(ancre, { titre, actuel, enregistrer, aide }) {
-    const champ = h('input', { type: 'url', class: 'champ-petit champ-lien', inputmode: 'url', placeholder: 'Coller un lien : dossier Drive, site web, courriel…', value: actuel || '', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Adresse du lien' });
+    const champ = h('input', { type: 'url', class: 'champ-petit champ-lien', inputmode: 'url', placeholder: 'Coller un lien : courriel Gmail, dossier Drive, site web…', value: actuel || '', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Adresse du lien' });
     const apercu = h('p', { class: 'lien-apercu' });
     const majApercu = () => {
       const v = champ.value.trim();
@@ -2067,7 +2068,7 @@
     };
     champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); valider(); } });
     ouvrirPopover(ancre, [
-      h('div', { class: 'popover-titre' }, actuel ? `Modifier le lien ${titre}` : `Ajouter un lien ${titre}`),
+      h('div', { class: 'popover-titre' }, actuel ? `Modifier le lien ${titre}` : `Ajouter un lien ${titre === 'de la tâche' ? 'à la tâche' : 'au projet'}`),
       champ, apercu,
       h('div', { class: 'pied-pop' },
         actuel ? h('button', { type: 'button', class: 'bouton bouton-texte a-gauche', onclick: async () => { fermerPopover(true); await enregistrer(null); toast('Lien retiré'); } }, 'Retirer') : null,
@@ -2096,7 +2097,7 @@
 
   function editerLienTache(t, ancre) {
     editerLien(ancre, {
-      titre: 'de la tâche', actuel: t.lien, aide: 'Une icône 🔗 apparaîtra au bout de la tâche.',
+      titre: 'de la tâche', actuel: t.lien, aide: 'Une icône 🔗 apparaîtra au bout de la tâche. Pour un courriel : ouvre-le dans Gmail et copie l’adresse de la page.',
       enregistrer: async (v) => {
         const r = await essayer(() => api('tache_modifier', { methode: 'POST', donnees: { id: t.id, lien: v } }));
         if (!r) return null;
