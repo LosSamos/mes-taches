@@ -966,6 +966,37 @@
     };
   }
 
+  /* =========================================================
+   * Copie lisible des projets de travail (2.19), pour Nipi
+   * Non chiffrée, par choix : seulement les projets actifs hors groupements privés,
+   * et seulement les tâches en cours. Couleurs déjà converties en #hex.
+   * ======================================================= */
+
+  const GROUPEMENTS_PRIVES = ['famille', 'personnel', 'personnelle', 'entretien maison'];
+  const HEX_SIMPLES = {
+    vert: '#4CC76A', jaune: '#FFD23F', orange: '#FF8A3D', rouge: '#F2555A',
+    'vert-p': '#D6F2DC', 'jaune-p': '#FFF3C4', 'orange-p': '#FFE4CF', 'rouge-p': '#FBD9DA', gris: '#A3A3A0', blanc: '',
+  };
+  function hexCouleur(c) {
+    if (!c) return '';
+    if (c in HEX_SIMPLES) return HEX_SIMPLES[c];
+    const x = PALETTE_PROJET.find((y) => y.id === c);
+    return x ? x.hex : '';
+  }
+  function projetsTravail() {
+    const m = maintenant();
+    const prive = (g) => GROUPEMENTS_PRIVES.includes(String(g || '').trim().toLowerCase());
+    const projets = Object.values(M.projets).filter((p) => !p.archive_le && !prive(p.groupement)).sort(parOrdre);
+    const ids = new Set(projets.map((p) => p.id));
+    const taches = Object.values(M.taches).filter((t) => !t.finalise_le && t.cree_le <= m && ids.has(t.projet_id)).sort(parOrdre);
+    return projets.map((p) => ({
+      id: p.id, titre: p.titre, groupement: p.groupement, couleur: hexCouleur(p.couleur), complete: Boolean(p.complete_le), lien: p.lien || null,
+      taches: taches.filter((t) => t.projet_id === p.id).map((t) => ({
+        id: t.id, texte: t.texte, cree_le: t.cree_le, couleur: hexCouleur(t.couleur), recurrence: Boolean(t.recurrence), liens: liensDe(t),
+      })),
+    }));
+  }
+
   function totaux(d) {
     const archivees = d.taches.filter((t) => t.finalise_le).length;
     return { projets: d.projets.length, taches: d.taches.length, en_cours: d.taches.length - archivees, archivees, couleurs: d.couleurs.length };
@@ -1319,7 +1350,7 @@
    * ======================================================= */
 
   window.Noyau = {
-    VERSION_APP: '2.18.0',
+    VERSION_APP: '2.19.0',
     MAX_LIENS, lienValide, GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
     get groupements() { return groupementsAffiches(); },
     JOURS_IMAGES: 31,
@@ -1331,7 +1362,7 @@
     surChangement(f) { surChangement = f; },
     reglages() { return copie(M.reglages); },
     changerReglages(r) { Object.assign(M.reglages, r, { maj: horodatage() }); changer(); },
-    exporter, lireFichierEchange, ecrireEchange, totaux,
+    exporter, lireFichierEchange, ecrireEchange, totaux, projetsTravail, GROUPEMENTS_PRIVES,
     echeancesAVenir,
     outils: { recurrenceProchaine, recurrenceValider, texteBrut, maintenant, aujourdhui, crc32, creerZip, lireZip },
   };

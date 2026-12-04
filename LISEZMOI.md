@@ -115,3 +115,10 @@ Mes tâches/
 ```
 
 Une image supprimée va dans la corbeille du Drive (gardée 30 jours par Google). L'export .zip peut inclure les images (en clair, dans `images/`), et l'import les reprend.
+
+## Copie lisible pour Nipi (2.19)
+
+À chaque synchronisation, l'app dépose aussi `mes-taches-projets-travail.json` dans le dossier « Mes tâches » du Drive.
+Ce fichier n'est **pas chiffré** : il contient les projets actifs (sauf les groupements Famille, Personnel et Entretien maison)
+et leurs tâches en cours, pour que Nipi les affiche sur la fiche du client du même nom. Il n'est réécrit que si son contenu change.
+

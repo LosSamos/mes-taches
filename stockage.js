@@ -485,6 +485,7 @@
         definirStatut(E.generation !== E.generationEnvoyee ? 'attente' : 'ok');
         if (distantChange) for (const f of ecouteurs.distant) { try { f(); } catch (e) { console.error(e); } }
         copieQuotidienne().catch((e) => console.warn('Copie quotidienne :', e.message));
+        exporterTravail().catch((e) => console.warn('Copie pour Nipi :', e.message));
         envoyerImages().then(() => nettoyerImages()).catch((e) => console.warn('Images :', e.message));
       } catch (e) {
         if (e.code === 'jeton') definirStatut('reconnexion');
@@ -497,6 +498,44 @@
     })();
     try { await enCours; } finally {
       if (relancer) { relancer = false; setTimeout(() => synchroniser().catch(() => {}), 50); }
+    }
+  }
+
+  /* =========================================================
+   * Copie lisible des projets de travail, pour Nipi (2.19)
+   * Fichier JSON NON chiffré, à côté du coffre. Réécrit seulement quand son contenu change.
+   * ======================================================= */
+
+  const NOM_EXPORT = 'mes-taches-projets-travail.json';
+  let exportEnCours = false;
+
+  async function exporterTravail() {
+    if (!E.cle || !E.drive.actif || exportEnCours) return;
+    exportEnCours = true;
+    try {
+      const projets = Noyau.projetsTravail();
+      const contenu = JSON.stringify({ format: 'mes-taches-projets-travail', version: 1, projets });
+      const sig = String(Noyau.outils.crc32(new TextEncoder().encode(contenu)));
+      const memo = (await lire('export_travail')) || {};
+      if (memo.sig === sig && memo.id) return;
+      const texte = JSON.stringify({ format: 'mes-taches-projets-travail', version: 1, genere_le: Noyau.outils.maintenant(),
+        groupements_exclus: Noyau.GROUPEMENTS_PRIVES, projets }, null, 1);
+      let id = memo.id || null;
+      if (id) {
+        try { const m = await metaFichier(id); if (m.trashed) id = null; } catch (e) { if (e.code === 'introuvable') id = null; else throw e; }
+      }
+      if (!id) { const l = await chercher('export-travail'); id = l.length ? l[0].id : null; }
+      if (id) {
+        await envoyerFichier(id, texte);
+      } else {
+        const dossier = await assurerDossier();
+        const { corps, type } = multipart({ name: NOM_EXPORT, parents: [dossier], mimeType: 'application/json',
+          appProperties: { role: 'export-travail', app: 'mes-taches' } }, texte);
+        id = (await requete('POST', '/upload/drive/v3/files', { query: { uploadType: 'multipart', fields: 'id' }, corps, type })).id;
+      }
+      await ecrire('export_travail', { id, sig });
+    } finally {
+      exportEnCours = false;
     }
   }
 
