@@ -120,5 +120,5 @@ Une image supprimée va dans la corbeille du Drive (gardée 30 jours par Google)
 
 À chaque synchronisation, l'app dépose aussi `mes-taches-projets-travail.json` dans le dossier « Mes tâches » du Drive.
 Ce fichier n'est **pas chiffré** : il contient les projets actifs (sauf les groupements Famille, Personnel et Entretien maison)
-et leurs tâches en cours, pour que Nipi les affiche sur la fiche du client du même nom. Il n'est réécrit que si son contenu change.
+et leurs tâches en cours (plus les 3 dernières archivées de chaque projet), pour que Nipi les affiche sur la fiche du client du même nom. Il n'est réécrit que si son contenu change.
 

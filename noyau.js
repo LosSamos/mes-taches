@@ -969,7 +969,7 @@
   /* =========================================================
    * Copie lisible des projets de travail (2.19), pour Nipi
    * Non chiffrée, par choix : seulement les projets actifs hors groupements privés,
-   * et seulement les tâches en cours. Couleurs déjà converties en #hex.
+   * les tâches en cours et les 3 dernières archivées de chaque projet. Couleurs déjà converties en #hex.
    * ======================================================= */
 
   const GROUPEMENTS_PRIVES = ['famille', 'personnel', 'personnelle', 'entretien maison'];
@@ -989,10 +989,15 @@
     const projets = Object.values(M.projets).filter((p) => !p.archive_le && !prive(p.groupement)).sort(parOrdre);
     const ids = new Set(projets.map((p) => p.id));
     const taches = Object.values(M.taches).filter((t) => !t.finalise_le && t.cree_le <= m && ids.has(t.projet_id)).sort(parOrdre);
+    const faites = Object.values(M.taches).filter((t) => t.finalise_le && ids.has(t.projet_id))
+      .sort((a, b) => (a.finalise_le < b.finalise_le ? 1 : a.finalise_le > b.finalise_le ? -1 : 0) || (b.maj || 0) - (a.maj || 0));
     return projets.map((p) => ({
       id: p.id, titre: p.titre, groupement: p.groupement, couleur: hexCouleur(p.couleur), complete: Boolean(p.complete_le), lien: p.lien || null,
       taches: taches.filter((t) => t.projet_id === p.id).map((t) => ({
         id: t.id, texte: t.texte, cree_le: t.cree_le, couleur: hexCouleur(t.couleur), recurrence: Boolean(t.recurrence), liens: liensDe(t),
+      })),
+      archivees: faites.filter((t) => t.projet_id === p.id).slice(0, 3).map((t) => ({
+        id: t.id, texte: t.texte, cree_le: t.cree_le, finalise_le: t.finalise_le, liens: liensDe(t),
       })),
     }));
   }
@@ -1350,7 +1355,7 @@
    * ======================================================= */
 
   window.Noyau = {
-    VERSION_APP: '2.19.0',
+    VERSION_APP: '2.19.1',
     MAX_LIENS, lienValide, GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
     get groupements() { return groupementsAffiches(); },
     JOURS_IMAGES: 31,
