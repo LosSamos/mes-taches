@@ -3401,22 +3401,23 @@
       h('div', null, h('h1', { class: 'titre-app' }, h('img', { class: 'logo', src: 'icone.svg', alt: '', width: '28', height: '28' }), 'Mes tâches'), h('p', null, sousTitre)),
       h('div', { class: 'droite' }, h('p', null, `Imprimé le ${fmtJourMois.format(new Date())}`), h('p', null, total)));
     // Projets décochés dans le menu d'impression : cachés sur papier seulement (2.21.0).
+    S.impEnCours = Boolean(S.vue === 'encours' && S.impChoix);
     if (S.vue === 'encours' && S.impChoix) {
-      // Aussi par le CSSOM : ne dépend pas d'une feuille de style restée en cache (2.21.1).
-      document.querySelectorAll('#tuiles .tuile').forEach((el) => {
-        const exclu = !S.impChoix.has(el.dataset.id);
-        el.classList.toggle('imp-exclu', exclu);
-        if (exclu) el.style.setProperty('display', 'none', 'important');
-      });
+      // La classe ne joue qu'à l'impression (styles.css) : rien ne disparaît à l'écran.
+      document.querySelectorAll('#tuiles .tuile').forEach((el) => el.classList.toggle('imp-exclu', !S.impChoix.has(el.dataset.id)));
     }
     window.print();
   }
 
-  // Après l'impression (ou l'annulation), tout redevient visible et le choix ne s'applique plus.
-  window.addEventListener('afterprint', () => {
+  // Chrome envoie « afterprint » dès que l'aperçu s'ouvre, puis recalcule l'aperçu avec la page vivante :
+  // on garde donc les classes (sans effet à l'écran) et on ne les retire qu'à la prochaine impression
+  // lancée autrement que par le menu, par exemple Ctrl+P (2.21.2).
+  window.addEventListener('beforeprint', () => {
+    if (S.impEnCours) return;
     S.impChoix = null;
-    document.querySelectorAll('.tuile.imp-exclu').forEach((el) => { el.classList.remove('imp-exclu'); el.style.removeProperty('display'); });
+    document.querySelectorAll('.tuile.imp-exclu').forEach((el) => el.classList.remove('imp-exclu'));
   });
+  window.addEventListener('afterprint', () => { S.impEnCours = false; S.impChoix = null; });
 
   /** Menu intermédiaire : cocher les projets à imprimer (2.21.0). Le choix est gardé pour la session. */
   S.impExclus = new Set();
