@@ -916,7 +916,7 @@
         h('div', { class: 'actions-entete' },
           h('div', { class: 'groupe-icones', role: 'group', 'aria-label': 'Outils' },
             h('button', { type: 'button', class: 'bouton-outil', id: 'bouton-bloc-notes', 'aria-label': 'Bloc-notes', 'aria-pressed': String(Boolean(blocNotes.el)), title: 'Bloc-notes temporaire (touche N)', onclick: () => basculerBlocNotes() }, icone('note', 17)),
-            h('button', { type: 'button', class: 'bouton-outil', 'aria-label': 'Imprimer', title: 'Imprimer (réglages dans Compte)', onclick: imprimer }, icone('imprimer', 17)),
+            h('button', { type: 'button', class: 'bouton-outil', 'aria-label': 'Imprimer', title: 'Imprimer : choisir les projets (réglages dans Compte)', 'aria-haspopup': 'dialog', onclick: choisirImpression }, icone('imprimer', 17)),
             h('button', { type: 'button', class: 'bouton-outil', 'aria-label': 'Compte et réglages', title: 'Compte et réglages', onclick: () => allerA('compte') }, icone('engrenage', 17)),
             h('button', { type: 'button', class: 'bouton-outil', 'aria-label': 'Verrouiller', title: 'Verrouiller (le mot de passe sera demandé)', onclick: () => verrouillerMaintenant('manuel') }, icone('cadenas', 17))),
           S.vue === 'encours' && h('button', { type: 'button', class: 'bouton bouton-principal bouton-nouveau', onclick: nouveauProjet }, icone('plus', 16, 2.4), h('span', null, 'Nouveau projet')))),
@@ -3095,7 +3095,7 @@
           caseACocher('imp_dates', 'Dates de création'),
           caseACocher('imp_recurrences', 'Récurrences'))),
       h('div', { class: 'actions-impression' },
-        h('button', { type: 'button', class: 'bouton bouton-principal', onclick: () => { allerA('encours').then(imprimer); } }, icone('imprimer', 16), 'Imprimer « En cours »'),
+        h('button', { type: 'button', class: 'bouton bouton-principal', onclick: () => { allerA('encours').then(choisirImpression); } }, icone('imprimer', 16), 'Imprimer « En cours »'),
         h('button', { type: 'button', class: 'bouton', onclick: () => { allerA('archives').then(() => setTimeout(imprimer, 300)); } }, 'Imprimer les archives')),
       h('p', { class: 'aide' }, 'L’impression reprend les filtres affichés (projet, recherche, groupement, dates, couleurs). Ces choix suivent tes appareils. Dans la fenêtre d’impression, « Enregistrer en PDF » crée un fichier.'));
   }
@@ -3389,17 +3389,80 @@
     } else {
       if (S.vue !== 'encours') { S.vue = 'encours'; rendre(); }
       const f = S.filtre;
-      const sel = selection().filter((x) => x.projet.couleur !== 'gris');
+      const sel = selection().filter((x) => x.projet.couleur !== 'gris' && (!S.impChoix || S.impChoix.has(x.projet.id)));
       const n = sel.reduce((s, g) => s + g.taches.length, 0);
       sousTitre = ['En cours', f.projet ? projetPar(f.projet)?.titre : null, f.texte.trim() ? `recherche « ${f.texte.trim()} »` : null,
         f.groupement || 'tous les groupements', f.du ? `créées ${plage(f.du, f.au).toLowerCase()}` : 'toutes les dates',
-        f.couleur === 'toutes' ? null : FILTRES_COULEUR.find((c) => c.cle === f.couleur).libelle.toLowerCase()].filter(Boolean).join(' · ');
+        f.couleur === 'toutes' ? null : FILTRES_COULEUR.find((c) => c.cle === f.couleur).libelle.toLowerCase(),
+        S.impChoix ? 'projets choisis' : null].filter(Boolean).join(' · ');
       total = `${n} tâche${n > 1 ? 's' : ''}, ${sel.length} projet${sel.length > 1 ? 's' : ''}`;
     }
     zone.replaceChildren(
       h('div', null, h('h1', { class: 'titre-app' }, h('img', { class: 'logo', src: 'icone.svg', alt: '', width: '28', height: '28' }), 'Mes tâches'), h('p', null, sousTitre)),
       h('div', { class: 'droite' }, h('p', null, `Imprimé le ${fmtJourMois.format(new Date())}`), h('p', null, total)));
+    // Projets décochés dans le menu d'impression : cachés sur papier seulement (2.21.0).
+    if (S.vue === 'encours' && S.impChoix) {
+      document.querySelectorAll('#tuiles .tuile').forEach((el) => el.classList.toggle('imp-exclu', !S.impChoix.has(el.dataset.id)));
+    }
     window.print();
+  }
+
+  // Après l'impression (ou l'annulation), tout redevient visible et le choix ne s'applique plus.
+  window.addEventListener('afterprint', () => {
+    S.impChoix = null;
+    document.querySelectorAll('.tuile.imp-exclu').forEach((el) => el.classList.remove('imp-exclu'));
+  });
+
+  /** Menu intermédiaire : cocher les projets à imprimer (2.21.0). Le choix est gardé pour la session. */
+  S.impExclus = new Set();
+  function choisirImpression() {
+    if (S.vue !== 'encours') return imprimer();
+    const sel = selection().filter((x) => x.projet.couleur !== 'gris');
+    if (sel.length < 2) { S.impChoix = null; return imprimer(); }
+    const urgent = (x) => x.taches.some((t) => t.couleur === 'rouge');
+    const cases = sel.map((x) => ({ x, cb: h('input', { type: 'checkbox', checked: !S.impExclus.has(x.projet.id), onchange: maj }) }));
+    const bTout = h('button', { type: 'button', class: 'bouton bouton-petit', onclick: () => { const tout = !cases.every((c) => c.cb.checked); cases.forEach((c) => { c.cb.checked = tout; }); maj(); } });
+    const nbUrgents = sel.filter(urgent).length;
+    const bUrgents = h('button', {
+      type: 'button', class: 'bouton bouton-petit', disabled: !nbUrgents, title: 'Projets qui ont au moins une tâche rouge',
+      onclick: () => { cases.forEach((c) => { c.cb.checked = urgent(c.x); }); maj(); },
+    }, h('span', { class: 'aj-pastille fond-couleur', 'data-couleur': 'rouge', 'aria-hidden': 'true' }), `Sélectionner les urgents (${nbUrgents})`);
+    const bImprimer = h('button', { type: 'button', class: 'bouton bouton-principal', onclick: lancer }, icone('imprimer', 16));
+    const libImprimer = h('span');
+    bImprimer.append(libImprimer);
+
+    const dlg = h('dialog', { class: 'confirmer choix-projets-imp', 'aria-labelledby': 'dlg-imp' },
+      h('h2', { id: 'dlg-imp' }, 'Projets à imprimer'),
+      h('p', null, 'Coche les projets à mettre sur papier. Les filtres en cours s’appliquent aussi.'),
+      h('div', { class: 'imp-boutons' }, bTout, bUrgents),
+      h('ul', { class: 'imp-projets' }, cases.map(({ x, cb }) => h('li', null,
+        h('label', { class: 'case-impression imp-projet' }, cb,
+          h('span', { class: 'imp-projet-nom' }, x.projet.titre),
+          h('span', { class: 'imp-projet-nb' }, urgent(x) ? h('span', { class: 'aj-pastille fond-couleur', 'data-couleur': 'rouge', title: 'A une tâche rouge' }) : null,
+            `${x.taches.length} tâche${x.taches.length > 1 ? 's' : ''}`))))),
+      h('div', { class: 'pied-pop' },
+        h('button', { type: 'button', class: 'bouton bouton-texte', onclick: () => fermer() }, 'Annuler'),
+        bImprimer));
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); fermer(); });
+    document.body.append(dlg);
+    maj();
+    dlg.showModal();
+
+    function maj() {
+      const n = cases.filter((c) => c.cb.checked).length;
+      bTout.textContent = n === cases.length ? 'Tout désélectionner' : 'Tout sélectionner';
+      libImprimer.textContent = n ? `Imprimer (${n} projet${n > 1 ? 's' : ''})` : 'Imprimer';
+      bImprimer.disabled = !n;
+    }
+    function fermer() { dlg.close(); dlg.remove(); }
+    function lancer() {
+      S.impExclus = new Set(cases.filter((c) => !c.cb.checked).map((c) => c.x.projet.id));
+      const choix = new Set(cases.filter((c) => c.cb.checked).map((c) => c.x.projet.id));
+      fermer();
+      S.impChoix = choix.size === cases.length ? null : choix;
+      // Laisser la fenêtre se fermer avant d'ouvrir l'impression.
+      setTimeout(imprimer, 50);
+    }
   }
 
   /* =========================================================

@@ -1065,3 +1065,16 @@ a.aj-ev-titre:hover { text-decoration: underline; }
 .liens-ajout .champ-lien { flex: 1 1 auto; min-width: 0; }
 .liens-ajout .bouton { flex: none; min-height: 40px; }
 @media print { .liens-plus { display: none !important; } }
+
+/* ---------- Choix des projets à imprimer (2.21.0) ---------- */
+dialog.choix-projets-imp { max-width: 520px; }
+dialog.choix-projets-imp p { margin-bottom: 12px; }
+.imp-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.imp-boutons .aj-pastille { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.imp-projets { list-style: none; margin: 0 0 18px; padding: 4px 0; max-height: min(52vh, 420px); overflow-y: auto; border-top: 1px solid var(--bordure); border-bottom: 1px solid var(--bordure); }
+.imp-projet { display: flex; width: 100%; padding: 4px 4px; border-radius: 8px; }
+.imp-projet:hover { background: var(--survol); }
+.imp-projet-nom { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.imp-projet-nb { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; font-size: 12px; color: var(--texte-doux); }
+.imp-projet-nb .aj-pastille { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+@media print { .tuile.imp-exclu { display: none !important; } }

@@ -79,6 +79,7 @@ L'agenda est lu seulement, jamais modifié. Les rendez-vous restent en mémoire 
 - **Aujourd'hui :** à gauche sur grand écran, sous la date sur téléphone (repliable). Rendez-vous du jour (Google Agenda) et tâches urgentes (un clic mène au projet).
 - **À faire :** bloc à part, juste sous « Aujourd'hui » (2.20.0). Tâches répétées revenues aujourd'hui ou avant, cochables, repliable sur téléphone.
 - **Impression (dans Compte) :** couleurs, économie d'encre (fonds blancs, trait de couleur) ou noir et blanc (couleur écrite en toutes lettres) ; 1 ou 2 colonnes ; taille du texte ; lignes pour notes ; cases, dates et récurrences à afficher ou non. Les choix suivent les appareils.
+- **Choisir les projets à imprimer (2.21.0) :** le bouton Imprimer ouvre une liste des projets affichés, à cocher. Boutons « Tout sélectionner / Tout désélectionner » et « Sélectionner les urgents » (projets avec au moins une tâche rouge). Le choix est gardé jusqu'à la fermeture de l'app ; Ctrl+P imprime tout.
 - **Compte :** mot de passe, nouvelle clé de récupération, mise en veille, Google Drive, copies, export et import .zip, effacement de l'appareil.
 
 ## 4. Publier une nouvelle version
