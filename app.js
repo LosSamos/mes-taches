@@ -1061,7 +1061,8 @@
 
   const tachesUrgentes = () => {
     const ordre = new Map(S.projets.map((p, i) => [p.id, i]));
-    return S.taches.filter((t) => COULEURS[t.couleur]?.groupe === 'urgent' && projetPar(t.projet_id) && projetPar(t.projet_id).couleur !== 'gris')
+    // Bloc Aujourd'hui : seulement les pastilles rouges pleines (2.19.2).
+    return S.taches.filter((t) => t.couleur === 'rouge' && projetPar(t.projet_id) && projetPar(t.projet_id).couleur !== 'gris')
       .sort((a, b) => ordre.get(a.projet_id) - ordre.get(b.projet_id) || a.ordre - b.ordre);
   };
 
@@ -1205,7 +1206,7 @@
             h('span', { class: 'aj-urgent-texte' }, texte, h('span', { class: 'aj-urgent-projet' }, p.titre)),
             h('span', { class: 'aj-urgent-detail' }, n <= 0 ? 'aujourd’hui' : `depuis ${n} j`)));
         }))
-        : h('p', { class: 'aj-vide' }, 'Aucune tâche urgente.'));
+        : h('p', { class: 'aj-vide' }, 'Aucune tâche rouge.'));
   }
 
   /* ---------- Bloc « Paiements à venir » (taxes) ---------- */
