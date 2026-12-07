@@ -3402,7 +3402,12 @@
       h('div', { class: 'droite' }, h('p', null, `Imprimé le ${fmtJourMois.format(new Date())}`), h('p', null, total)));
     // Projets décochés dans le menu d'impression : cachés sur papier seulement (2.21.0).
     if (S.vue === 'encours' && S.impChoix) {
-      document.querySelectorAll('#tuiles .tuile').forEach((el) => el.classList.toggle('imp-exclu', !S.impChoix.has(el.dataset.id)));
+      // Aussi par le CSSOM : ne dépend pas d'une feuille de style restée en cache (2.21.1).
+      document.querySelectorAll('#tuiles .tuile').forEach((el) => {
+        const exclu = !S.impChoix.has(el.dataset.id);
+        el.classList.toggle('imp-exclu', exclu);
+        if (exclu) el.style.setProperty('display', 'none', 'important');
+      });
     }
     window.print();
   }
@@ -3410,7 +3415,7 @@
   // Après l'impression (ou l'annulation), tout redevient visible et le choix ne s'applique plus.
   window.addEventListener('afterprint', () => {
     S.impChoix = null;
-    document.querySelectorAll('.tuile.imp-exclu').forEach((el) => el.classList.remove('imp-exclu'));
+    document.querySelectorAll('.tuile.imp-exclu').forEach((el) => { el.classList.remove('imp-exclu'); el.style.removeProperty('display'); });
   });
 
   /** Menu intermédiaire : cocher les projets à imprimer (2.21.0). Le choix est gardé pour la session. */
