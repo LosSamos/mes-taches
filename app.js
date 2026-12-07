@@ -3403,21 +3403,38 @@
     // Projets décochés dans le menu d'impression : cachés sur papier seulement (2.21.0).
     S.impEnCours = Boolean(S.vue === 'encours' && S.impChoix);
     if (S.vue === 'encours' && S.impChoix) {
-      // La classe ne joue qu'à l'impression (styles.css) : rien ne disparaît à l'écran.
-      document.querySelectorAll('#tuiles .tuile').forEach((el) => el.classList.toggle('imp-exclu', !S.impChoix.has(el.dataset.id)));
+      // Masqués directement (CSSOM), sans dépendre de styles.css ; remis au premier clic ou touche après l'aperçu (2.21.3).
+      document.querySelectorAll('#tuiles .tuile').forEach((el) => {
+        if (S.impChoix.has(el.dataset.id)) return;
+        el.classList.add('imp-exclu');
+        el.style.setProperty('display', 'none', 'important');
+      });
     }
     window.print();
   }
 
-  // Chrome envoie « afterprint » dès que l'aperçu s'ouvre, puis recalcule l'aperçu avec la page vivante :
-  // on garde donc les classes (sans effet à l'écran) et on ne les retire qu'à la prochaine impression
-  // lancée autrement que par le menu, par exemple Ctrl+P (2.21.2).
+  // Chrome envoie « afterprint » dès que l'aperçu s'ouvre, puis construit l'aperçu avec la page vivante.
+  // Les projets masqués restent donc cachés jusqu'au premier clic ou à la première touche après l'aperçu,
+  // ou jusqu'à une impression lancée autrement que par le menu (Ctrl+P).
+  function reafficherProjetsImprimes() {
+    document.querySelectorAll('.tuile.imp-exclu').forEach((el) => { el.classList.remove('imp-exclu'); el.style.removeProperty('display'); });
+  }
   window.addEventListener('beforeprint', () => {
     if (S.impEnCours) return;
     S.impChoix = null;
-    document.querySelectorAll('.tuile.imp-exclu').forEach((el) => el.classList.remove('imp-exclu'));
+    reafficherProjetsImprimes();
   });
-  window.addEventListener('afterprint', () => { S.impEnCours = false; S.impChoix = null; });
+  window.addEventListener('afterprint', () => {
+    S.impEnCours = false;
+    S.impChoix = null;
+    const retour = () => {
+      document.removeEventListener('pointerdown', retour, true);
+      document.removeEventListener('keydown', retour, true);
+      reafficherProjetsImprimes();
+    };
+    document.addEventListener('pointerdown', retour, true);
+    document.addEventListener('keydown', retour, true);
+  });
 
   /** Menu intermédiaire : cocher les projets à imprimer (2.21.0). Le choix est gardé pour la session. */
   S.impExclus = new Set();
