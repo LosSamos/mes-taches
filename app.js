@@ -1021,7 +1021,7 @@
     }
 
     const large = ecranLarge.matches;
-    const bloc = h('div', { class: 'blocs-jour' }, blocAujourdhui(large), blocPaiements(large), blocPaye(large));
+    const bloc = h('div', { class: 'blocs-jour' }, blocAujourdhui(large), blocAFaire(large), blocPaiements(large), blocPaye(large));
     const contenu = [
       entete(large ? null : bloc),
       filtresEnCours(),
@@ -1049,6 +1049,7 @@
   function lirePref(cle) { try { return localStorage.getItem(cle); } catch { return null; } }
   function ecrirePref(cle, v) { try { localStorage.setItem(cle, v); } catch { /* préférence non gardée */ } }
   S.ajReplie = lirePref('mes-taches-aujourdhui-replie') === '1';
+  S.afReplie = lirePref('mes-taches-afaire-replie') === '1';
 
   /** Tâches revenues par récurrence aujourd'hui (ou avant, si elles ne sont pas encore cochées). */
   function tachesDuJour() {
@@ -1068,10 +1069,9 @@
 
   function resumeAujourdhui() {
     const ag = Agenda.etat();
-    const n = { rdv: ag.statut === 'ok' || ag.statut === 'hors-ligne' ? ag.evenements.length : null, taches: tachesDuJour().length, urgents: tachesUrgentes().length };
+    const n = { rdv: ag.statut === 'ok' || ag.statut === 'hors-ligne' ? ag.evenements.length : null, urgents: tachesUrgentes().length };
     const morceaux = [];
     if (n.rdv !== null) morceaux.push(`${n.rdv} rendez-vous`);
-    morceaux.push(`${n.taches} tâche${n.taches > 1 ? 's' : ''}`);
     morceaux.push(`${n.urgents} urgent${n.urgents > 1 ? 's' : ''}`);
     return morceaux.join(' · ');
   }
@@ -1092,7 +1092,6 @@
       entete,
       replie ? null : h('div', { class: 'aj-corps', id: 'aj-corps' },
         sectionAgenda(),
-        sectionTachesDuJour(),
         sectionUrgents()));
   }
 
@@ -1170,11 +1169,21 @@
       ag.statut === 'hors-ligne' && ag.evenements.length ? h('span', { class: 'aj-note' }, 'hors ligne') : null, masquer), liste);
   }
 
-  function sectionTachesDuJour() {
+  /* ---------- Bloc « À faire » (tâches répétées), sous « Aujourd'hui » (2.20.0) ---------- */
+
+  function blocAFaire(large) {
     const liste = tachesDuJour();
     const today = iso(new Date());
-    return h('div', { class: 'aj-section' },
-      titreSection('recurrence', 'À faire'),
+    const replie = !large && S.afReplie;
+    const titre = h('div', { class: 'aj-titre' }, h('h2', null, 'À faire'),
+      h('span', { class: 'aj-date' }, liste.length ? `${liste.length} tâche${liste.length > 1 ? 's' : ''} répétée${liste.length > 1 ? 's' : ''}` : 'Tâches répétées'));
+    const entete = large
+      ? h('div', { class: 'aj-entete' }, titre)
+      : h('button', {
+        type: 'button', class: 'aj-entete aj-bascule', 'aria-expanded': String(!replie),
+        onclick: () => { S.afReplie = !S.afReplie; ecrirePref('mes-taches-afaire-replie', S.afReplie ? '1' : '0'); rendre(); },
+      }, titre, icone('bas', 16, 2.2));
+    const corps = h('div', { class: 'aj-section' },
       liste.length
         ? h('ul', { class: 'aj-liste' }, liste.map((t) => {
           const p = projetPar(t.projet_id);
@@ -1189,6 +1198,9 @@
           return li;
         }))
         : h('p', { class: 'aj-vide' }, 'Aucune tâche répétée pour aujourd’hui.'));
+    return h('section', { class: 'aujourdhui a-faire sans-impression' + (replie ? ' replie' : ''), 'aria-label': 'À faire' },
+      entete,
+      replie ? null : h('div', { class: 'aj-corps' }, corps));
   }
 
   function sectionUrgents() {

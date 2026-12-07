@@ -1355,7 +1355,7 @@
    * ======================================================= */
 
   window.Noyau = {
-    VERSION_APP: '2.19.2',
+    VERSION_APP: '2.20.0',
     MAX_LIENS, lienValide, GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
     get groupements() { return groupementsAffiches(); },
     JOURS_IMAGES: 31,
