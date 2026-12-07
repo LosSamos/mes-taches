@@ -896,6 +896,7 @@
     else if (S.vue === 'images') page = vueImages();
     else page = vueEnCours();
     $('#app').replaceChildren(page);
+    masquerProjetsNonChoisis(); // si un rendu arrive pendant l'impression, le choix tient (2.21.4)
     apresRendu();
   }
 
@@ -1040,6 +1041,7 @@
   // À gauche sur grand écran, sous la date sur téléphone et tablette.
   const ecranLarge = window.matchMedia('(min-width: 1100px)');
   ecranLarge.addEventListener?.('change', () => {
+    if (S.imprime || window.matchMedia('print').matches) return; // aperçu d'impression : ne rien redessiner (2.21.4)
     if (S.ouvert && S.vue === 'encours' && !editionActive && !pop && !document.querySelector('dialog[open]')) rendre();
   });
 
@@ -3400,37 +3402,46 @@
     zone.replaceChildren(
       h('div', null, h('h1', { class: 'titre-app' }, h('img', { class: 'logo', src: 'icone.svg', alt: '', width: '28', height: '28' }), 'Mes tâches'), h('p', null, sousTitre)),
       h('div', { class: 'droite' }, h('p', null, `Imprimé le ${fmtJourMois.format(new Date())}`), h('p', null, total)));
-    // Projets décochés dans le menu d'impression : cachés sur papier seulement (2.21.0).
+    // Projets décochés dans le menu d'impression : masqués pendant l'impression (2.21.0).
     S.impEnCours = Boolean(S.vue === 'encours' && S.impChoix);
-    if (S.vue === 'encours' && S.impChoix) {
-      // Masqués directement (CSSOM), sans dépendre de styles.css ; remis au premier clic ou touche après l'aperçu (2.21.3).
-      document.querySelectorAll('#tuiles .tuile').forEach((el) => {
-        if (S.impChoix.has(el.dataset.id)) return;
-        el.classList.add('imp-exclu');
-        el.style.setProperty('display', 'none', 'important');
-      });
-    }
+    if (!S.impEnCours) S.impChoix = null;
+    masquerProjetsNonChoisis();
     window.print();
   }
 
-  // Chrome envoie « afterprint » dès que l'aperçu s'ouvre, puis construit l'aperçu avec la page vivante.
-  // Les projets masqués restent donc cachés jusqu'au premier clic ou à la première touche après l'aperçu,
-  // ou jusqu'à une impression lancée autrement que par le menu (Ctrl+P).
+  /** Masque (CSSOM, sans dépendre de styles.css) les tuiles des projets décochés. Rejoué après chaque rendu. */
+  function masquerProjetsNonChoisis() {
+    if (!S.impChoix || S.vue !== 'encours') return;
+    document.querySelectorAll('#tuiles .tuile').forEach((el) => {
+      if (S.impChoix.has(el.dataset.id)) return;
+      el.classList.add('imp-exclu');
+      el.style.setProperty('display', 'none', 'important');
+    });
+  }
   function reafficherProjetsImprimes() {
     document.querySelectorAll('.tuile.imp-exclu').forEach((el) => { el.classList.remove('imp-exclu'); el.style.removeProperty('display'); });
   }
+
+  // Pendant l'aperçu, Chrome met la page à la largeur du papier : la règle « grand écran » change et
+  // la page se redessinait sans le choix (cause du bogue 2.21.0 à 2.21.3). S.imprime bloque ce rendu ;
+  // le choix reste actif jusqu'au premier clic ou à la première touche après l'aperçu (2.21.4).
+  S.imprime = false;
   window.addEventListener('beforeprint', () => {
+    S.imprime = true;
     if (S.impEnCours) return;
     S.impChoix = null;
     reafficherProjetsImprimes();
   });
   window.addEventListener('afterprint', () => {
-    S.impEnCours = false;
-    S.impChoix = null;
     const retour = () => {
       document.removeEventListener('pointerdown', retour, true);
       document.removeEventListener('keydown', retour, true);
+      S.imprime = false;
+      S.impEnCours = false;
+      S.impChoix = null;
       reafficherProjetsImprimes();
+      // La largeur a pu changer pendant l'aperçu : redessiner selon l'écran réel.
+      if (S.ouvert && S.vue === 'encours' && !editionActive && !pop && !document.querySelector('dialog[open]')) rendre();
     };
     document.addEventListener('pointerdown', retour, true);
     document.addEventListener('keydown', retour, true);
