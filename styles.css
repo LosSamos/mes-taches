@@ -1078,3 +1078,30 @@ dialog.choix-projets-imp p { margin-bottom: 12px; }
 .imp-projet-nb { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; font-size: 12px; color: var(--texte-doux); }
 .imp-projet-nb .aj-pastille { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 @media print { .tuile.imp-exclu { display: none !important; } }
+
+/* ---------- Onglets sous la recherche (2.22), à la manière de Gmail ---------- */
+.espaces { display: flex; align-items: stretch; gap: 4px; border-bottom: 1px solid #D6D2C9; margin-top: -4px; }
+.espaces-liste { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.espaces-liste::-webkit-scrollbar { display: none; }
+.espace {
+  flex: 1 1 0; min-width: 112px; max-width: 230px; min-height: 46px; padding: 0 14px; margin-bottom: -1px;
+  display: flex; align-items: center; gap: 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0;
+  background: none; color: var(--texte-doux); font-size: 14px; font-weight: 600; text-align: left; white-space: nowrap;
+}
+.espace:hover { background: rgba(28, 27, 25, .05); color: var(--encre); }
+.espace[aria-selected="true"] { color: var(--encre); font-weight: 700; border-bottom-color: var(--encre); }
+.espace .compte { margin-left: 2px; }
+.espace[aria-selected="true"] .compte { background: var(--encre); color: #fff; }
+.espace-nom { overflow: hidden; text-overflow: ellipsis; }
+.espace.cible-depot { background: #E8E4DA; color: var(--encre); box-shadow: inset 0 0 0 2px var(--encre); }
+.espaces-gerer { flex: none; width: 40px; align-self: center; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: none; color: var(--texte-doux); }
+.espaces-gerer:hover { background: rgba(28, 27, 25, .06); color: var(--encre); }
+.pop-onglets { width: min(340px, calc(100vw - 16px)); }
+.menu-sous { display: block; font-size: 11.5px; font-weight: 500; color: var(--texte-doux); }
+.menu-onglet { color: var(--encre); padding-top: 10px; }
+.menu-titre-deplacer { padding: 4px 10px 6px; }
+@media (max-width: 640px) {
+  .espace { flex: 0 0 auto; min-width: 0; padding: 0 12px; font-size: 13.5px; }
+  .espaces-liste.deborde { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent); mask-image: linear-gradient(to right, #000 80%, transparent); }
+  .espaces-liste.deborde.au-bout { -webkit-mask-image: none; mask-image: none; }
+}

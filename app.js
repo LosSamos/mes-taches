@@ -478,6 +478,8 @@
   async function charger() {
     const d = await api('donnees');
     S.groupements = Noyau.groupements;
+    S.onglets = Noyau.onglets;
+    if (!S.onglets.includes(S.onglet)) S.onglet = S.onglets[0];
     S.projets = d.projets;
     S.taches = d.taches;
     S.couleurs = d.couleurs;
@@ -486,6 +488,16 @@
   }
 
   const projetPar = (id) => S.projets.find((p) => p.id === id);
+
+  /* ---------- Onglets (2.22) : comme dans Gmail, sous la barre de recherche ---------- */
+  S.onglets = Noyau.onglets;
+  S.onglet = lirePref('mes-taches-onglet') || S.onglets[0];
+  function changerOngletCourant(o) {
+    if (!S.onglets.includes(o) || o === S.onglet) return;
+    S.onglet = o;
+    ecrirePref('mes-taches-onglet', o);
+    if (S.filtre.projet && projetPar(S.filtre.projet)?.onglet !== o) S.filtre.projet = null;
+  }
   const tachesDe = (pid) => S.taches.filter((t) => t.projet_id === pid).sort((a, b) => a.ordre - b.ordre || (a.cree_le < b.cree_le ? -1 : a.cree_le > b.cree_le ? 1 : 0));
 
   /** Priorité d'une tâche (urgent, à prévoir, par défaut) : seulement sa propre pastille.
@@ -977,13 +989,14 @@
   const sansAccents = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
   /** Projets et tâches visibles selon les filtres. */
-  function selection(f = S.filtre) {
+  function selection(f = S.filtre, onglet = S.onglet) {
     const du = f.du ? `${f.du} 00:00:00` : null;
     const au = f.du ? `${f.au || f.du} 23:59:59` : null;
     const resultat = [];
     const cherche = sansAccents(f.texte.trim());
     if (f.projet && !S.projets.some((p) => p.id === f.projet)) f.projet = null;
     for (const p of S.projets) {
+      if (onglet && p.onglet !== onglet) continue;
       if (f.groupement && p.groupement !== f.groupement) continue;
       if (f.projet && p.id !== f.projet) continue;
       let taches = tachesDe(p.id);
@@ -1010,7 +1023,12 @@
     const completes = sel.filter((x) => x.projet.couleur === 'gris');
 
     let corps;
-    if (!S.projets.length) {
+    if (!S.projets.some((p) => p.onglet === S.onglet) && !filtreActif()) {
+      corps = h('div', { class: 'vide' },
+        h('p', null, h('strong', null, S.projets.length ? `Aucun projet dans « ${S.onglet} ».` : 'Aucun projet pour l’instant.')),
+        h('p', null, S.projets.length ? 'Crée un projet ici, ou glisse une tuile d’un autre onglet sur celui-ci.' : 'Crée ton premier projet, puis ajoute ses tâches en dessous.'),
+        h('button', { type: 'button', class: 'bouton bouton-principal', onclick: nouveauProjet }, icone('plus'), 'Nouveau projet'));
+    } else if (!S.projets.length) {
       corps = h('div', { class: 'vide' },
         h('p', null, h('strong', null, 'Aucun projet pour l’instant.')),
         h('p', null, 'Crée ton premier projet, puis ajoute ses tâches en dessous.'),
@@ -1026,6 +1044,7 @@
     const contenu = [
       entete(large ? null : bloc),
       filtresEnCours(),
+      barreOnglets(),
       corps || null,
       actifs.length ? h('section', { class: 'tuiles', id: 'tuiles', 'aria-label': 'Projets' }, actifs.map(({ projet, taches }) => tuile(projet, taches))) : null,
       completes.length ? sectionCompletes(completes) : null,
@@ -1563,6 +1582,8 @@
 
   /** Fait défiler jusqu'au projet (en retirant les filtres qui le cacheraient). */
   function allerAuProjet(id, tacheId = null) {
+    const p = projetPar(id);
+    if (p && p.onglet !== S.onglet) { changerOngletCourant(p.onglet); rendre(); }
     const cible = () => (tacheId ? $(`.tuile .tache[data-id="${CSS.escape(tacheId)}"]`) : $(`.tuile[data-id="${CSS.escape(id)}"]`));
     if (!cible()) { S.filtre = filtreVide(); rendre(); }
     const el = cible();
@@ -1707,6 +1728,159 @@
     if (S.projets.length > 6) champ.focus();
   }
 
+
+  /** Nombre de tâches visibles (filtres compris) dans un onglet, hors projets complétés. */
+  function compterOnglet(o) {
+    return selection(S.filtre, o).filter((x) => x.projet.couleur !== 'gris').reduce((n, x) => n + x.taches.length, 0);
+  }
+
+  function barreOnglets() {
+    const onglets = S.onglets;
+    const boutons = onglets.map((o, i) => {
+      const actif = o === S.onglet;
+      const n = compterOnglet(o);
+      return h('button', {
+        type: 'button', class: 'espace', role: 'tab', 'data-onglet': o, 'aria-selected': String(actif), tabindex: actif ? '0' : '-1',
+        title: actif ? o : `${o} : ${n} tâche${n > 1 ? 's' : ''}`,
+        onclick: () => { if (!actif) { changerOngletCourant(o); rendre(); $(`.espace[data-onglet="${CSS.escape(o)}"]`)?.focus({ preventScroll: true }); } },
+        onkeydown: (e) => {
+          const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: onglets.length - 1 }[e.key];
+          if (j === undefined) return;
+          e.preventDefault();
+          const cible = onglets[(j + onglets.length) % onglets.length];
+          changerOngletCourant(cible); rendre(); $(`.espace[data-onglet="${CSS.escape(cible)}"]`)?.focus();
+        },
+      }, h('span', { class: 'espace-nom' }, o), n ? h('span', { class: 'compte' }, String(n)) : null);
+    });
+    const liste = h('div', { class: 'espaces-liste', role: 'tablist', 'aria-label': 'Onglets' }, boutons);
+    // Téléphone : l'onglet choisi reste visible, et un fondu à droite montre qu'il y en a d'autres.
+    const majBord = () => {
+      liste.classList.toggle('deborde', liste.scrollWidth > liste.clientWidth + 2);
+      liste.classList.toggle('au-bout', liste.scrollLeft + liste.clientWidth >= liste.scrollWidth - 2);
+    };
+    liste.addEventListener('scroll', majBord, { passive: true });
+    apresRenduFile.push(() => {
+      const actif = liste.querySelector('[aria-selected="true"]');
+      if (actif && liste.scrollWidth > liste.clientWidth) {
+        const g = actif.offsetLeft - liste.offsetLeft, d = g + actif.offsetWidth;
+        if (g < liste.scrollLeft) liste.scrollLeft = g - 8;
+        else if (d > liste.scrollLeft + liste.clientWidth) liste.scrollLeft = d - liste.clientWidth + 24;
+      }
+      majBord();
+    });
+    return h('div', { class: 'espaces sans-impression' },
+      liste,
+      h('button', { type: 'button', class: 'espaces-gerer', 'aria-label': 'Ajouter ou gérer les onglets', title: 'Ajouter ou gérer les onglets', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => menuGererOnglets(e.currentTarget) }, icone('plus', 15, 2.4)));
+  }
+
+  function menuGererOnglets(ancre) {
+    const champ = h('input', { type: 'text', class: 'champ-petit', placeholder: 'Nom du nouvel onglet', maxlength: '30', autocomplete: 'off', 'aria-label': 'Nom du nouvel onglet' });
+    const ajouterO = async () => {
+      const nom = champ.value.trim();
+      if (!nom) { champ.focus(); return; }
+      fermerPopover();
+      if (await actionOnglets('onglet_ajouter', { nom }, `Onglet « ${nom} » ajouté`)) { changerOngletCourant(Noyau.onglets.find((o) => o.toLowerCase() === nom.toLowerCase()) || nom); rendre(); }
+    };
+    champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ajouterO(); } });
+    ouvrirPopover(ancre, [
+      h('div', { class: 'popover-titre' }, 'Nouvel onglet'),
+      h('div', { class: 'liens-ajout' }, champ, h('button', { type: 'button', class: 'bouton bouton-principal', onclick: ajouterO }, 'Ajouter')),
+      h('button', { type: 'button', class: 'menu-item menu-gerer', onclick: () => { fermerPopover(); allerACarte('carte-onglets'); } }, h('span', { class: 'coche' }, icone('engrenage', 14, 2)), h('span', { class: 'menu-libelle' }, 'Renommer, ordonner ou retirer des onglets…')),
+    ], { titre: 'Onglets', classe: 'pop-onglets' });
+    champ.focus();
+  }
+
+  /** Change l'onglet d'un projet, avec « Annuler » et « Voir ». */
+  async function changerOnglet(p, o) {
+    const avant = p.onglet;
+    if (o === avant) return;
+    const r = await modifierProjet(p, { onglet: o });
+    if (!r) return;
+    p.onglet = o;
+    rendre();
+    toast(`« ${p.titre} » → onglet ${o}`, { annuler: async () => { await modifierProjet(p, { onglet: avant }); p.onglet = avant; rendre(); } });
+  }
+
+  function menuOnglet(ancre, p) {
+    ouvrirPopover(ancre, h('div', { class: 'menu-liste', role: 'menu' }, S.onglets.map((o) => h('button', {
+      type: 'button', class: 'menu-item', role: 'menuitemradio', 'aria-checked': String(p.onglet === o),
+      onclick: () => { fermerPopover(); changerOnglet(p, o); },
+    }, h('span', { class: 'coche' }, p.onglet === o ? icone('coche', 16, 2.4) : null), h('span', { class: 'menu-libelle' }, o))),
+    h('div', { class: 'menu-separateur', role: 'separator' }),
+    h('button', { type: 'button', class: 'menu-item menu-gerer', role: 'menuitem', onclick: () => { fermerPopover(); allerACarte('carte-onglets'); } }, h('span', { class: 'coche' }, icone('engrenage', 14, 2)), 'Gérer les onglets…')),
+    { classe: 'popover-menu', titre: 'Onglet' });
+  }
+
+  /** Onglet sous le pointeur pendant un glisser (tuile ou tâche). */
+  function ongletSous(x, y) {
+    return document.elementFromPoint(x, y)?.closest('.espace[data-onglet]') || null;
+  }
+
+  async function actionOnglets(action, donnees, message) {
+    const r = await essayer(() => api(action, { methode: 'POST', donnees }));
+    if (!r) return false;
+    await essayer(charger);
+    rendre();
+    if (message) toast(message);
+    return true;
+  }
+
+  S.ong = { renommer: null };
+  function carteOnglets() {
+    const compte = new Map();
+    for (const p of S.projets) compte.set(p.onglet, (compte.get(p.onglet) || 0) + 1);
+    const noms = Noyau.onglets;
+    const ajout = h('input', { id: 'ong-nouveau', type: 'text', class: 'champ-petit', placeholder: 'Nouvel onglet', maxlength: '30', autocomplete: 'off', 'aria-label': 'Nom du nouvel onglet' });
+    const ajouterO = async () => { if (await actionOnglets('onglet_ajouter', { nom: ajout.value }, `Onglet « ${ajout.value.trim()} » ajouté`)) $('#ong-nouveau')?.focus(); };
+    ajout.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ajouterO(); } });
+    const deplacer = (i, d) => {
+      const l = noms.slice();
+      const [g] = l.splice(i, 1);
+      l.splice(i + d, 0, g);
+      actionOnglets('onglets_ordonner', { liste: l });
+    };
+    return h('section', { class: 'carte', id: 'carte-onglets', 'aria-labelledby': 't-onglets' },
+      h('h2', { id: 't-onglets' }, h('span', { class: 'pastille-icone' }, icone('menu', 18)), 'Onglets'),
+      h('p', { class: 'aide' }, 'Les onglets séparent tes projets (sous la barre de recherche). Chaque projet est dans un seul onglet ; ses groupements restent les mêmes. Retirer un onglet demande où déplacer ses projets.'),
+      h('ul', { class: 'liste-groupements' }, noms.map((g, i) => {
+        const n = compte.get(g) || 0;
+        if (S.ong.renommer === g) {
+          const champ = h('input', { type: 'text', class: 'champ-petit', value: g, maxlength: '30', 'aria-label': `Nouveau nom pour ${g}` });
+          const valider = async () => {
+            S.ong.renommer = null;
+            const nv = champ.value.trim();
+            if (nv && nv !== g) { const courant = S.onglet === g; if (await actionOnglets('onglet_renommer', { ancien: g, nouveau: nv }, 'Onglet renommé') && courant) { changerOngletCourant(nv); } }
+            else rendre();
+          };
+          champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); valider(); } if (e.key === 'Escape') { e.stopPropagation(); S.ong.renommer = null; rendre(); } });
+          apresRenduFile.push(() => { champ.focus(); champ.select(); });
+          return h('li', { class: 'groupement en-edition' }, champ,
+            h('button', { type: 'button', class: 'bouton bouton-principal bouton-petit', onclick: valider }, 'OK'),
+            h('button', { type: 'button', class: 'bouton bouton-texte bouton-petit', onclick: () => { S.ong.renommer = null; rendre(); } }, 'Annuler'));
+        }
+        return h('li', { class: 'groupement' },
+          h('span', { class: 'groupement-nom' }, g),
+          h('span', { class: 'menu-compte' }, `${n} projet${n > 1 ? 's' : ''}`),
+          h('span', { class: 'groupement-actions' },
+            h('button', { type: 'button', class: 'bouton-outil', 'aria-label': `Monter ${g}`, title: 'Vers la gauche', disabled: i === 0, onclick: () => deplacer(i, -1) }, icone('haut', 15, 2.2)),
+            h('button', { type: 'button', class: 'bouton-outil', 'aria-label': `Descendre ${g}`, title: 'Vers la droite', disabled: i === noms.length - 1, onclick: () => deplacer(i, 1) }, icone('bas', 15, 2.2)),
+            h('button', { type: 'button', class: 'bouton-outil', 'aria-label': `Renommer ${g}`, title: 'Renommer', onclick: () => { S.ong.renommer = g; rendre(); } }, icone('crayon', 15, 2)),
+            h('button', { type: 'button', class: 'bouton-outil', 'aria-label': `Retirer ${g}`, title: 'Retirer', disabled: noms.length <= 1, onclick: () => retirerOnglet(g, n) }, icone('corbeille', 15, 2))));
+      })),
+      h('div', { class: 'pay-actions' }, ajout, h('button', { type: 'button', class: 'bouton bouton-petit', onclick: ajouterO }, icone('plus', 14, 2.4), 'Ajouter')));
+  }
+
+  async function retirerOnglet(g, n) {
+    if (!n) {
+      const ok = await confirmer(`Retirer l’onglet « ${g} » ?`, 'Aucun projet n’est dans cet onglet.', { ok: 'Retirer', danger: true });
+      if (ok) actionOnglets('onglet_supprimer', { nom: g }, `Onglet « ${g} » retiré`);
+      return;
+    }
+    const autres = Noyau.onglets.filter((x) => x !== g);
+    const vers = await choisir(`Retirer l’onglet « ${g} » ?`, `${n} projet${n > 1 ? 's' : ''} ${n > 1 ? 'sont' : 'est'} dans cet onglet (archivés compris). Où ${n > 1 ? 'les' : 'le'} déplacer ?`,
+      autres.map((x) => ({ valeur: x, libelle: `Vers « ${x} »` })));
+    if (vers) actionOnglets('onglet_supprimer', { nom: g, vers }, `« ${g} » retiré ; projets déplacés vers « ${vers} »`);
+  }
 
   let minuterieRecherche = null;
 
@@ -1877,6 +2051,16 @@
     Object.assign(li.style, { width: `${r.width}px`, left: `${r.left}px`, top: `${r.top}px` });
     document.body.classList.add('glisse-en-cours');
     prise.setPointerCapture(e.pointerId);
+    let ongletCible = null;
+    const survolOnglet = (x, y) => {
+      const el = ongletSous(x, y);
+      const o = el && el.dataset.onglet !== S.onglet ? el : null;
+      if (o === ongletCible) return Boolean(o);
+      ongletCible?.classList.remove('cible-depot');
+      ongletCible = o;
+      ongletCible?.classList.add('cible-depot');
+      return Boolean(o);
+    };
     // 2.17 : la tâche peut changer de projet en passant au-dessus d'une autre tuile.
     const changerListe = (x, y) => {
       const sous = document.elementFromPoint(x, y)?.closest('.tuile[data-id]:not(.tuile-repliee)');
@@ -1900,7 +2084,7 @@
         else if (place.parentElement !== liste) liste.append(place);
       }
     };
-    const suivre = () => { changerListe(dernierX, dernierY); placer(dernierY); };
+    const suivre = () => { if (survolOnglet(dernierX, dernierY)) return; changerListe(dernierX, dernierY); placer(dernierY); };
     // Défilement automatique près du haut ou du bas de l'écran (pour atteindre une tuile éloignée).
     const boucle = () => {
       const marge = 70, v = dernierY < marge ? -(marge - dernierY) / 4 : dernierY > innerHeight - marge ? (dernierY - innerHeight + marge) / 4 : 0;
@@ -1918,6 +2102,20 @@
       prise.removeEventListener('pointermove', bouger);
       document.body.classList.remove('glisse-en-cours');
       tuileCible?.classList.remove('cible-depot');
+      if (ongletCible) {
+        // Lâchée sur un onglet : la tâche reprend sa place, puis on choisit le projet dans cet onglet.
+        const o = ongletCible.dataset.onglet;
+        place.remove();
+        li.classList.remove('en-glisse');
+        li.style.width = li.style.left = li.style.top = '';
+        rendre(); // la tâche reprend sa place
+        const t = S.taches.find((x) => x.id === li.dataset.id);
+        if (!t) return;
+        const dans = S.projets.filter((p) => p.onglet === o && p.couleur !== 'gris');
+        if (dans.length === 1) deplacerTache(t, dans[0].id);
+        else { const el = $(`.espace[data-onglet="${CSS.escape(o)}"]`); if (el) menuDeplacerTache(el, t, o); }
+        return;
+      }
       liste.insertBefore(li, place);
       place.remove();
       li.classList.remove('en-glisse');
@@ -1958,7 +2156,8 @@
     rendre();
     const visible = Boolean($(`.tache[data-id="${CSS.escape(t.id)}"]`));
     const court = texteBrut(t.texte).slice(0, 32) + (texteBrut(t.texte).length > 32 ? '…' : '');
-    toast(`« ${court} » → ${cible.titre}${visible ? '' : ' (masqué par le filtre)'}`, {
+    const autreOnglet = cible.onglet !== S.onglet;
+    toast(`« ${court} » → ${cible.titre}${autreOnglet ? ` (onglet ${cible.onglet})` : visible ? '' : ' (masqué par le filtre)'}`, {
       annuler: async () => {
         const rr = await essayer(() => api('tache_deplacer', { methode: 'POST', donnees: { id: t.id, projet_id: origineId, ids: ordreOrigine } }));
         if (!rr) return;
@@ -1970,31 +2169,36 @@
     });
   }
 
-  function menuDeplacerTache(ancre, t) {
+  /** `seulOnglet` : la tâche a été lâchée sur un onglet → seulement les projets de cet onglet. */
+  function menuDeplacerTache(ancre, t, seulOnglet = null) {
     const champ = h('input', { type: 'search', class: 'champ-petit menu-recherche', placeholder: 'Trouver un projet', 'aria-label': 'Trouver un projet', autocomplete: 'off' });
     const zone = h('div', { class: 'menu-defile' });
-    const possibles = S.projets.filter((p) => p.id !== t.projet_id && p.couleur !== 'gris' && !p.archive_le);
+    const possibles = S.projets.filter((p) => p.id !== t.projet_id && p.couleur !== 'gris' && !p.archive_le && (!seulOnglet || p.onglet === seulOnglet));
+    const ordreGrp = (p) => { const i = S.groupements.indexOf(p.groupement); return i < 0 ? 999 : i; };
+    const ordreOnglets = seulOnglet ? [seulOnglet] : [S.onglet, ...S.onglets.filter((o) => o !== S.onglet)];
     const remplir = () => {
       const q = sansAccents(champ.value.trim());
-      const projets = possibles.filter((p) => !q || sansAccents(p.titre).includes(q) || sansAccents(p.groupement).includes(q));
+      const projets = possibles.filter((p) => !q || sansAccents(p.titre).includes(q) || sansAccents(p.groupement).includes(q) || sansAccents(p.onglet).includes(q));
       const items = [];
-      for (const g of S.groupements) {
-        const liste = projets.filter((p) => p.groupement === g).sort((a, b) => a.titre.localeCompare(b.titre, 'fr', { numeric: true }));
+      for (const o of ordreOnglets) {
+        const liste = projets.filter((p) => p.onglet === o).sort((a, b) => ordreGrp(a) - ordreGrp(b) || a.titre.localeCompare(b.titre, 'fr', { numeric: true }));
         if (!liste.length) continue;
-        items.push(h('div', { class: 'menu-groupe' }, g));
+        if (!seulOnglet && S.onglets.length > 1) items.push(h('div', { class: 'menu-groupe menu-onglet' }, o === S.onglet ? `${o} (onglet actuel)` : o));
         for (const p of liste) {
           items.push(h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); deplacerTache(t, p.id); } },
             h('span', { class: 'coche' }, p.couleur !== 'blanc' ? h('span', { class: 'point fond-couleur', 'data-couleur': p.couleur, 'aria-hidden': 'true' }) : h('span', { class: 'point point-vide', 'aria-hidden': 'true' })),
-            h('span', { class: 'menu-libelle' }, p.titre), h('span', { class: 'menu-compte' }, String(tachesDe(p.id).length))));
+            h('span', { class: 'menu-libelle' }, p.titre, h('span', { class: 'menu-sous' }, p.groupement)), h('span', { class: 'menu-compte' }, String(tachesDe(p.id).length))));
         }
       }
-      if (!items.length) items.push(h('p', { class: 'aj-vide menu-aucun' }, possibles.length ? 'Aucun projet.' : 'Aucun autre projet en cours.'));
+      if (!items.length) items.push(h('p', { class: 'aj-vide menu-aucun' }, possibles.length ? 'Aucun projet.' : seulOnglet ? `Aucun projet en cours dans « ${seulOnglet} ».` : 'Aucun autre projet en cours.'));
       zone.replaceChildren(...items);
     };
     champ.addEventListener('input', remplir);
     champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = zone.querySelector('.menu-item'); if (b) { e.preventDefault(); b.click(); } } });
     remplir();
-    ouvrirPopover(ancre, h('div', { class: 'menu-liste menu-filtre menu-projets', role: 'menu' }, possibles.length > 6 ? champ : null, zone), { classe: 'popover-menu', titre: 'Déplacer vers' });
+    ouvrirPopover(ancre, h('div', { class: 'menu-liste menu-filtre menu-projets', role: 'menu' },
+      seulOnglet ? h('div', { class: 'popover-titre menu-titre-deplacer' }, `Déplacer dans « ${seulOnglet} »`) : null,
+      possibles.length > 6 ? champ : null, zone), { classe: 'popover-menu', titre: 'Déplacer vers' });
     if (possibles.length > 6) champ.focus();
   }
 
@@ -2271,7 +2475,7 @@
 
   async function nouveauProjet() {
     await essayer(async () => {
-      const r = await api('projet_creer', { methode: 'POST', donnees: { titre: 'Nouveau projet', groupement: S.filtre.groupement || S.groupements[0] } });
+      const r = await api('projet_creer', { methode: 'POST', donnees: { titre: 'Nouveau projet', groupement: S.filtre.groupement || S.groupements[0], onglet: S.onglet } });
       S.projets.unshift(r.projet);
       S.couleurs.push({ projet_id: r.projet.id, couleur: 'blanc', le: r.projet.cree_le });
       S.filtre.du = null; S.filtre.au = null; S.filtre.couleur = 'toutes';
@@ -2404,6 +2608,7 @@
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); editerLienProjet(p, ancre); } }, icone('lien'), p.lien ? 'Modifier le lien…' : 'Ajouter un lien…'),
       p.lien && h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); modifierProjet(p, { lien: null }); toast('Lien retiré'); } }, icone('fermer'), 'Retirer le lien'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuGroupement(ancre, p); } }, icone('etiquette'), h('span', { class: 'menu-libelle' }, 'Changer le groupement…'), h('span', { class: 'menu-compte menu-valeur' }, p.groupement)),
+      S.onglets.length > 1 && h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuOnglet(ancre, p); } }, icone('deplacer'), h('span', { class: 'menu-libelle' }, 'Changer d’onglet…'), h('span', { class: 'menu-compte menu-valeur' }, p.onglet)),
       tachesDe(p.id).length > 1 && h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuTriTaches(ancre, p); } }, icone('tri'), 'Trier les tâches…'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); modifierProjet(p, { couleur: 'gris' }); } }, icone('coche'), 'Marquer comme complété'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); archiverProjet(p); } }, icone('archive'), 'Archiver le projet'),
@@ -2440,11 +2645,16 @@
     tuileEl.style.top = `${r.top}px`;
     document.body.classList.add('glisse-en-cours');
     poignee.setPointerCapture(e.pointerId);
-    let dernierY = e.clientY, defile = null;
+    let dernierY = e.clientY, defile = null, ongletCible = null;
 
     const deplacer = (ev) => {
       dernierY = ev.clientY;
       tuileEl.style.top = `${ev.clientY - decalage}px`;
+      // 2.22 : une tuile lâchée sur un onglet change d'onglet.
+      const el = ongletSous(ev.clientX, ev.clientY);
+      const o = el && el.dataset.onglet !== S.onglet ? el : null;
+      if (o !== ongletCible) { ongletCible?.classList.remove('cible-depot'); ongletCible = o; ongletCible?.classList.add('cible-depot'); }
+      if (ongletCible) return;
       placer(ev.clientY);
       const marge = 70;
       const vitesse = ev.clientY < marge ? -14 : ev.clientY > window.innerHeight - marge ? 14 : 0;
@@ -2472,6 +2682,12 @@
       place.remove();
       tuileEl.classList.remove('en-glisse');
       tuileEl.style.width = tuileEl.style.left = tuileEl.style.top = '';
+      if (ongletCible) {
+        ongletCible.classList.remove('cible-depot');
+        const p = projetPar(tuileEl.dataset.id);
+        if (p) changerOnglet(p, ongletCible.dataset.onglet);
+        return;
+      }
       const ids = [...liste.querySelectorAll(':scope > .tuile')].map((x) => x.dataset.id);
       const avant = selection().filter((x) => x.projet.couleur !== 'gris').map((x) => x.projet.id);
       if (ids.join() !== avant.join()) enregistrerOrdre(ids);
@@ -2894,6 +3110,7 @@
       h('header', null, h('h1', { class: 'titre-page' }, 'Compte'), h('p', { class: 'sous-titre' }, `Mes tâches · version ${Noyau.VERSION_APP}`)),
       h('div', { class: 'colonnes' }, carteDrive(), carteSecurite()),
       h('div', { class: 'colonnes' }, carteVeille(), carteCopies()),
+      carteOnglets(),
       carteGroupements(),
       carteEcheances(),
       cartePaye(),

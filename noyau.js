@@ -14,6 +14,8 @@
 (() => {
   'use strict';
 
+  /** Onglets (2.22) : un niveau au-dessus des groupements, comme les onglets de Gmail. */
+  const ONGLETS = ['Projets', 'Développement', 'Bourrasque', 'Perso'];
   const GROUPEMENTS = ['Entreprise', 'Proposition', 'Production', 'Développement', 'Innovation', 'Famille', 'Personnel', 'Entretien maison'];
   const COULEURS = ['vert', 'jaune', 'orange', 'rouge', 'vert-p', 'jaune-p', 'orange-p', 'rouge-p', 'blanc', 'gris'];
   /* Couleurs des projets (2.16) : servent à reconnaître un projet ou un groupe, pas à la priorité.
@@ -180,6 +182,41 @@
 
   function enregistrerGroupements(l) {
     M.reglages.groupements = l;
+    M.reglages.maj = horodatage();
+  }
+
+  /* ---------- Onglets (2.22) : liste modifiable dans les réglages ; chaque projet est dans un onglet ---------- */
+
+  function listeOnglets() {
+    const l = M.reglages && Array.isArray(M.reglages.onglets) ? M.reglages.onglets.filter((g) => typeof g === 'string' && g.trim()) : [];
+    return l.length ? l : ONGLETS.slice();
+  }
+  /** Onglet d'un projet ; un projet d'avant 2.22 (sans onglet) est dans le premier. */
+  function ongletDe(p) {
+    return typeof p.onglet === 'string' && p.onglet.trim() ? p.onglet : listeOnglets()[0];
+  }
+  function ongletsAffiches() {
+    const l = listeOnglets();
+    for (const p of Object.values(M.projets)) { const o = ongletDe(p); if (!l.includes(o)) l.push(o); }
+    return l;
+  }
+  function nomOnglet(v) {
+    const n = [...String(v ?? '').replace(/\s+/g, ' ').trim()].slice(0, 30).join('');
+    if (!n) throw new ErreurNoyau('Donne un nom à l’onglet.');
+    return n;
+  }
+  function ongletValide(v) {
+    if (!ongletsAffiches().includes(v)) throw new ErreurNoyau('Onglet inconnu.');
+    return v;
+  }
+  /** Avant de réordonner, renommer ou retirer : chaque projet reçoit son onglet en toutes lettres
+      (sinon un projet « sans onglet » changerait d'onglet si le premier change). */
+  function fixerOnglets() {
+    const premier = listeOnglets()[0];
+    for (const p of Object.values(M.projets)) if (!(typeof p.onglet === 'string' && p.onglet.trim())) { p.onglet = premier; toucher(p); }
+  }
+  function enregistrerOnglets(l) {
+    M.reglages.onglets = l;
     M.reglages.maj = horodatage();
   }
 
@@ -411,7 +448,7 @@
 
   const versProjet = (p) => {
     const { maj: _m, ...reste } = p;
-    return { ...reste, uid: p.id };
+    return { ...reste, uid: p.id, onglet: ongletDe(p) };
   };
   const versTache = (t) => {
     const { maj: _m, copie_uid: _c, ...reste } = t;
@@ -449,10 +486,11 @@
     projet_creer(e) {
       const titre = titreProjet(e.titre ?? 'Nouveau projet');
       const groupement = groupementValide(e.groupement ?? listeGroupements()[0]);
+      const onglet = ongletValide(e.onglet ?? listeOnglets()[0]);
       const ordres = Object.values(M.projets).map((p) => p.ordre);
       const m = maintenant();
       const p = ajouterEnregistrement('projets', {
-        id: uid(), titre, groupement, couleur: 'blanc', couleur_depuis: m,
+        id: uid(), titre, groupement, onglet, couleur: 'blanc', couleur_depuis: m,
         ordre: (ordres.length ? Math.min(...ordres) : 0) - 1, complete_le: null, archive_le: null, cree_le: m,
       });
       noterCouleur(p.id, 'blanc', m);
@@ -464,6 +502,7 @@
       const p = projetDe(e.id);
       if ('titre' in e) p.titre = titreProjet(e.titre);
       if ('groupement' in e) p.groupement = groupementValide(e.groupement);
+      if ('onglet' in e) p.onglet = ongletValide(e.onglet);
       if ('lien' in e) p.lien = lienValide(e.lien);
       if ('couleur' in e) {
         const c = couleurValide(e.couleur);
@@ -803,6 +842,67 @@
       return { images: liste };
     },
 
+    onglets() {
+      const compte = new Map();
+      for (const p of Object.values(M.projets)) if (!p.archive_le) compte.set(ongletDe(p), (compte.get(ongletDe(p)) || 0) + 1);
+      return { onglets: ongletsAffiches().map((nom) => ({ nom, projets: compte.get(nom) || 0 })) };
+    },
+
+    onglet_ajouter(e) {
+      const nom = nomOnglet(e.nom);
+      const l = ongletsAffiches();
+      if (l.some((g) => g.toLowerCase() === nom.toLowerCase())) throw new ErreurNoyau('Cet onglet existe déjà.');
+      if (l.length >= 12) throw new ErreurNoyau('Au plus 12 onglets.');
+      fixerOnglets();
+      enregistrerOnglets([...l, nom]);
+      changer();
+      return ACTIONS.onglets();
+    },
+
+    onglet_renommer(e) {
+      const ancien = String(e.ancien ?? '');
+      const nouveau = nomOnglet(e.nouveau);
+      const l = ongletsAffiches();
+      const i = l.indexOf(ancien);
+      if (i < 0) throw new ErreurNoyau('Onglet introuvable.');
+      if (nouveau !== ancien && l.some((g, j) => j !== i && g.toLowerCase() === nouveau.toLowerCase())) throw new ErreurNoyau('Cet onglet existe déjà.');
+      fixerOnglets();
+      l[i] = nouveau;
+      for (const p of Object.values(M.projets)) if (p.onglet === ancien) { p.onglet = nouveau; toucher(p); }
+      enregistrerOnglets(l);
+      changer();
+      return ACTIONS.onglets();
+    },
+
+    /** Retire un onglet ; ses projets (archivés compris) passent dans « vers ». */
+    onglet_supprimer(e) {
+      const nom = String(e.nom ?? '');
+      const l = ongletsAffiches();
+      if (!l.includes(nom)) throw new ErreurNoyau('Onglet introuvable.');
+      if (l.length <= 1) throw new ErreurNoyau('Il faut garder au moins un onglet.');
+      fixerOnglets();
+      const reste = l.filter((g) => g !== nom);
+      const utilises = Object.values(M.projets).filter((p) => p.onglet === nom);
+      if (utilises.length) {
+        const vers = String(e.vers ?? '');
+        if (!reste.includes(vers)) throw new ErreurNoyau('Choisis où déplacer les projets de cet onglet.');
+        for (const p of utilises) { p.onglet = vers; toucher(p); }
+      }
+      enregistrerOnglets(reste);
+      changer();
+      return ACTIONS.onglets();
+    },
+
+    onglets_ordonner(e) {
+      const l = ongletsAffiches();
+      const voulu = (e.liste || []).filter((g) => l.includes(g));
+      if (voulu.length !== l.length) throw new ErreurNoyau('Liste d’onglets incomplète.');
+      fixerOnglets();
+      enregistrerOnglets(voulu);
+      changer();
+      return ACTIONS.onglets();
+    },
+
     groupements() {
       const compte = new Map();
       for (const p of Object.values(M.projets)) compte.set(p.groupement, (compte.get(p.groupement) || 0) + 1);
@@ -954,7 +1054,7 @@
     const ids = new Set(projets.map((p) => p.id));
     return {
       projets: projets.map((p) => ({
-        uid: p.id, titre: p.titre, groupement: p.groupement, couleur: p.couleur, couleur_depuis: p.couleur_depuis, lien: p.lien || null,
+        uid: p.id, titre: p.titre, groupement: p.groupement, onglet: ongletDe(p), couleur: p.couleur, couleur_depuis: p.couleur_depuis, lien: p.lien || null,
         ordre: p.ordre, complete_le: p.complete_le, archive_le: p.archive_le, cree_le: p.cree_le,
       })),
       taches: taches.map((t) => ({
@@ -1197,8 +1297,9 @@
       vus.add(id);
       const cree = dateHeure(p.cree_le);
       const groupement = typeof p.groupement === 'string' ? [...p.groupement.trim()].slice(0, 40).join('') : '';
+      const onglet = typeof p.onglet === 'string' ? [...p.onglet.replace(/\s+/g, ' ').trim()].slice(0, 30).join('') : '';
       projets.push({
-        uid: id, titre: titreProjet(p.titre ?? ''), groupement: groupement || GROUPEMENTS[0],
+        uid: id, titre: titreProjet(p.titre ?? ''), groupement: groupement || GROUPEMENTS[0], onglet: onglet || null,
         couleur: COULEURS_PROJET.includes(p.couleur) ? p.couleur : 'blanc',
         couleur_depuis: dateHeure(p.couleur_depuis, true) || cree, ordre: parseInt(p.ordre, 10) || 0,
         complete_le: dateHeure(p.complete_le, true), archive_le: dateHeure(p.archive_le, true), cree_le: cree,
@@ -1290,12 +1391,16 @@
       const l = groupementsAffiches();
       const ajout = [...new Set(d.projets.map((p) => p.groupement))].filter((g) => g && !l.includes(g));
       if (ajout.length) enregistrerGroupements([...l, ...ajout]);
+      const lo = ongletsAffiches();
+      const ajoutO = [...new Set(d.projets.map((p) => p.onglet))].filter((g) => g && !lo.includes(g));
+      if (ajoutO.length) { fixerOnglets(); enregistrerOnglets([...lo, ...ajoutO].slice(0, 12)); }
     }
     d.projets.forEach((p, i) => {
       const existant = M.projets[p.uid];
       const champs = {
         titre: p.titre, groupement: p.groupement, couleur: p.couleur, couleur_depuis: p.couleur_depuis,
         complete_le: p.complete_le, archive_le: p.archive_le, lien: p.lien || null,
+        ...(p.onglet && ongletsAffiches().includes(p.onglet) ? { onglet: p.onglet } : {}),
       };
       if (existant) {
         if (mode !== 'fusion') { Object.assign(existant, champs); toucher(existant); stats.projets_mis_a_jour++; }
@@ -1355,9 +1460,11 @@
    * ======================================================= */
 
   window.Noyau = {
-    VERSION_APP: '2.21.4',
+    VERSION_APP: '2.22.0',
     MAX_LIENS, lienValide, GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
     get groupements() { return groupementsAffiches(); },
+    get onglets() { return ongletsAffiches(); },
+    ongletDe,
     JOURS_IMAGES: 31,
     api,
     get modele() { return M; },
