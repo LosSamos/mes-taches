@@ -1116,3 +1116,12 @@ dialog.choix-projets-imp p { margin-bottom: 12px; }
 .espace.onglet-glisse .espace-prise { opacity: .9; }
 .onglets-en-glisse .espace:not(.onglet-glisse) { transition: transform .12s; }
 @media (max-width: 640px) { .espace { padding-left: 18px; } }
+
+/* Ordre des tâches urgentes du bloc Aujourd'hui (2.22.2) */
+.aj-urgent-ligne { position: relative; }
+.aj-prise { position: absolute; left: -13px; top: 50%; transform: translateY(-50%); width: 14px; height: 24px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: none; color: var(--encre); opacity: 0; cursor: grab; touch-action: none; z-index: 1; }
+.aj-urgent-ligne:hover .aj-prise, .aj-prise:focus-visible { opacity: .45; }
+.aj-prise:hover { opacity: .9 !important; background: var(--bordure); }
+@media (hover: none) { .aj-prise { opacity: .3; } }
+.aj-urgent-ligne.aj-glisse { background: var(--surface); border-radius: 8px; box-shadow: 0 4px 14px rgba(28, 27, 25, .16); z-index: 2; }
+.aj-urgent-ligne.aj-glisse .aj-prise { opacity: .9; cursor: grabbing; }

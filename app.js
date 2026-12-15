@@ -1084,9 +1084,71 @@
   const tachesUrgentes = () => {
     const ordre = new Map(S.projets.map((p, i) => [p.id, i]));
     // Bloc Aujourd'hui : seulement les pastilles rouges pleines (2.19.2).
+    // 2.22.2 : ordre choisi (glisser) ; une tâche qui devient rouge s'ajoute en haut.
+    const choisi = Array.isArray(Noyau.modele.reglages.ordre_urgent) ? Noyau.modele.reglages.ordre_urgent : [];
+    const rang = new Map(choisi.map((id, i) => [id, i]));
     return S.taches.filter((t) => t.couleur === 'rouge' && projetPar(t.projet_id) && projetPar(t.projet_id).couleur !== 'gris')
-      .sort((a, b) => ordre.get(a.projet_id) - ordre.get(b.projet_id) || a.ordre - b.ordre);
+      .sort((a, b) => (rang.has(a.id) ? 1 : 0) - (rang.has(b.id) ? 1 : 0) || (rang.get(a.id) ?? 0) - (rang.get(b.id) ?? 0)
+        || ordre.get(a.projet_id) - ordre.get(b.projet_id) || a.ordre - b.ordre);
   };
+
+  function enregistrerOrdreUrgent(ids) {
+    const avant = tachesUrgentes().map((t) => t.id);
+    if (ids.join() === avant.join()) return;
+    Noyau.changerReglages({ ordre_urgent: ids.slice(0, 200) });
+    rendre();
+  }
+
+  /** Glisser une tâche urgente par sa poignée pour changer sa place dans la liste. */
+  function glisserUrgent(e, li) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const liste = li.parentElement;
+    const y0 = e.clientY;
+    let actif = false;
+    const bouger = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!actif) {
+        if (Math.abs(ev.clientY - y0) < 4) return;
+        actif = true;
+        li.classList.add('aj-glisse');
+        document.body.classList.add('glisse-en-cours');
+      }
+      ev.preventDefault();
+      let avant = null;
+      for (const a of liste.querySelectorAll(':scope > li:not(.aj-glisse)')) {
+        const r = a.getBoundingClientRect();
+        if (ev.clientY < r.top + r.height / 2) { avant = a; break; }
+      }
+      if (avant) { if (li.nextElementSibling !== avant) liste.insertBefore(li, avant); }
+      else if (liste.lastElementChild !== li) liste.append(li);
+    };
+    const finir = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      document.removeEventListener('pointermove', bouger);
+      document.removeEventListener('pointerup', finir);
+      document.removeEventListener('pointercancel', finir);
+      if (!actif) return;
+      li.classList.remove('aj-glisse');
+      document.body.classList.remove('glisse-en-cours');
+      enregistrerOrdreUrgent([...liste.querySelectorAll(':scope > li[data-id]')].map((x) => x.dataset.id));
+    };
+    // Écoute sur le document : déplacer l'élément relâcherait la capture du pointeur.
+    document.addEventListener('pointermove', bouger);
+    document.addEventListener('pointerup', finir);
+    document.addEventListener('pointercancel', finir);
+  }
+
+  function urgentAuClavier(e, t) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const ids = tachesUrgentes().map((x) => x.id);
+    const i = ids.indexOf(t.id), j = e.key === 'ArrowUp' ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    enregistrerOrdreUrgent(ids);
+    $(`.aj-liste li[data-id="${CSS.escape(t.id)}"] .aj-prise`)?.focus();
+  }
 
   function resumeAujourdhui() {
     const ag = Agenda.etat();
@@ -1234,10 +1296,17 @@
           const texte = h('span', { class: 'aj-urgent-titre aj-urgent-tache' });
           afficherTexte(texte, t.texte);
           const n = t.couleur_depuis ? joursEntre(lireDate(t.couleur_depuis), new Date()) : 0;
-          return h('li', null, h('button', { type: 'button', class: 'aj-urgent', onclick: () => allerAuProjet(p.id, t.id) },
+          const prise = h('button', {
+            type: 'button', class: 'aj-prise', title: 'Glisser pour changer l’ordre (ou flèches ↑ ↓)',
+            'aria-label': `Déplacer « ${texteBrut(t.texte).slice(0, 40)} » dans la liste (flèches haut et bas)`,
+            onkeydown: (e) => urgentAuClavier(e, t),
+          }, icone('poignee', 12));
+          const li = h('li', { class: 'aj-urgent-ligne', 'data-id': t.id }, prise, h('button', { type: 'button', class: 'aj-urgent', onclick: () => allerAuProjet(p.id, t.id) },
             h('span', { class: 'aj-pastille aj-pastille-tache fond-couleur', 'data-couleur': t.couleur, 'aria-hidden': 'true' }),
             h('span', { class: 'aj-urgent-texte' }, texte, h('span', { class: 'aj-urgent-projet' }, p.titre)),
             h('span', { class: 'aj-urgent-detail' }, n <= 0 ? 'aujourd’hui' : `depuis ${n} j`)));
+          prise.addEventListener('pointerdown', (e) => glisserUrgent(e, li));
+          return li;
         }))
         : h('p', { class: 'aj-vide' }, 'Aucune tâche rouge.'));
   }
