@@ -1741,16 +1741,29 @@
       const n = compterOnglet(o);
       return h('button', {
         type: 'button', class: 'espace', role: 'tab', 'data-onglet': o, 'aria-selected': String(actif), tabindex: actif ? '0' : '-1',
-        title: actif ? o : `${o} : ${n} tâche${n > 1 ? 's' : ''}`,
-        onclick: () => { if (!actif) { changerOngletCourant(o); rendre(); $(`.espace[data-onglet="${CSS.escape(o)}"]`)?.focus({ preventScroll: true }); } },
+        title: `${actif ? o : `${o} : ${n} tâche${n > 1 ? 's' : ''}`} — glisser pour changer l’ordre`, 'aria-keyshortcuts': 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight',
+        onclick: () => {
+          if (ongletGlisse.vientDeGlisser) { ongletGlisse.vientDeGlisser = false; return; }
+          if (!actif) { changerOngletCourant(o); rendre(); $(`.espace[data-onglet="${CSS.escape(o)}"]`)?.focus({ preventScroll: true }); }
+        },
+        onpointerdown: (e) => glisserOnglet(e),
         onkeydown: (e) => {
+          // Alt + Maj + ← / → : déplacer l'onglet (2.22.1).
+          if (e.altKey && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            e.preventDefault();
+            const j = i + (e.key === 'ArrowLeft' ? -1 : 1);
+            if (j < 0 || j >= onglets.length) return;
+            const l = onglets.slice(); [l[i], l[j]] = [l[j], l[i]];
+            ordonnerOnglets(l, o);
+            return;
+          }
           const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: onglets.length - 1 }[e.key];
           if (j === undefined) return;
           e.preventDefault();
           const cible = onglets[(j + onglets.length) % onglets.length];
           changerOngletCourant(cible); rendre(); $(`.espace[data-onglet="${CSS.escape(cible)}"]`)?.focus();
         },
-      }, h('span', { class: 'espace-nom' }, o), n ? h('span', { class: 'compte' }, String(n)) : null);
+      }, h('span', { class: 'espace-prise', 'aria-hidden': 'true' }, icone('poignee', 12)), h('span', { class: 'espace-nom' }, o), n ? h('span', { class: 'compte' }, String(n)) : null);
     });
     const liste = h('div', { class: 'espaces-liste', role: 'tablist', 'aria-label': 'Onglets' }, boutons);
     // Téléphone : l'onglet choisi reste visible, et un fondu à droite montre qu'il y en a d'autres.
@@ -1771,6 +1784,71 @@
     return h('div', { class: 'espaces sans-impression' },
       liste,
       h('button', { type: 'button', class: 'espaces-gerer', 'aria-label': 'Ajouter ou gérer les onglets', title: 'Ajouter ou gérer les onglets', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => menuGererOnglets(e.currentTarget) }, icone('plus', 15, 2.4)));
+  }
+
+  /* Déplacer les onglets (2.22.1) : à la souris, on glisse l'onglet lui-même ; au doigt, par sa poignée ⠿. */
+  const ongletGlisse = { vientDeGlisser: false };
+
+  async function ordonnerOnglets(liste, focus = null) {
+    if (liste.join('\u0000') === S.onglets.join('\u0000')) { rendre(); return; }
+    const r = await essayer(() => api('onglets_ordonner', { methode: 'POST', donnees: { liste } }));
+    if (r) S.onglets = Noyau.onglets;
+    rendre();
+    if (focus) $(`.espace[data-onglet="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function glisserOnglet(e) {
+    const bouton = e.currentTarget;
+    const parPoignee = Boolean(e.target.closest('.espace-prise'));
+    if (e.button !== 0 || (e.pointerType !== 'mouse' && !parPoignee) || S.onglets.length < 2) return;
+    const liste = bouton.parentElement;
+    const x0 = e.clientX, y0 = e.clientY;
+    let actif = false;
+    const demarrer = () => {
+      actif = true;
+      fermerPopover();
+      bouton.classList.add('onglet-glisse');
+      liste.classList.add('onglets-en-glisse');
+      document.body.classList.add('glisse-en-cours');
+    };
+    const bouger = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!actif) {
+        if (Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - y0) < 6) return;
+        demarrer();
+      }
+      ev.preventDefault();
+      const autres = [...liste.querySelectorAll('.espace:not(.onglet-glisse)')];
+      let avant = null;
+      for (const a of autres) {
+        const r = a.getBoundingClientRect();
+        if (ev.clientX < r.left + r.width / 2) { avant = a; break; }
+      }
+      if (avant) { if (bouton.nextElementSibling !== avant) liste.insertBefore(bouton, avant); }
+      else if (liste.lastElementChild !== bouton) liste.append(bouton);
+      // Rangée qui déborde (téléphone) : défiler près des bords.
+      const rl = liste.getBoundingClientRect();
+      if (ev.clientX < rl.left + 30) liste.scrollLeft -= 12; else if (ev.clientX > rl.right - 30) liste.scrollLeft += 12;
+    };
+    // Écoute sur le document : déplacer le bouton dans la rangée relâche la capture du pointeur.
+    const finir = (ev) => {
+      if (ev && ev.pointerId !== e.pointerId) return;
+      document.removeEventListener('pointermove', bouger);
+      document.removeEventListener('pointerup', finir);
+      document.removeEventListener('pointercancel', finir);
+      if (!actif) return;
+      ongletGlisse.vientDeGlisser = true;
+      setTimeout(() => { ongletGlisse.vientDeGlisser = false; }, 400);
+      bouton.classList.remove('onglet-glisse');
+      liste.classList.remove('onglets-en-glisse');
+      document.body.classList.remove('glisse-en-cours');
+      const l = [...liste.querySelectorAll('.espace')].map((x) => x.dataset.onglet);
+      ordonnerOnglets(l);
+    };
+    if (parPoignee) e.preventDefault();
+    document.addEventListener('pointermove', bouger);
+    document.addEventListener('pointerup', finir);
+    document.addEventListener('pointercancel', finir);
   }
 
   function menuGererOnglets(ancre) {

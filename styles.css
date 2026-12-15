@@ -1105,3 +1105,14 @@ dialog.choix-projets-imp p { margin-bottom: 12px; }
   .espaces-liste.deborde { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent); mask-image: linear-gradient(to right, #000 80%, transparent); }
   .espaces-liste.deborde.au-bout { -webkit-mask-image: none; mask-image: none; }
 }
+
+/* Déplacer les onglets (2.22.1) */
+.espace { position: relative; padding-left: 20px; }
+.espace-prise { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); display: flex; opacity: 0; color: var(--encre); cursor: grab; touch-action: none; }
+.espace:hover .espace-prise { opacity: .45; }
+.espace-prise:hover { opacity: .9 !important; }
+@media (hover: none) { .espace[aria-selected="true"] .espace-prise { opacity: .35; } }
+.espace.onglet-glisse { background: var(--surface); box-shadow: 0 4px 14px rgba(28, 27, 25, .16); border-radius: 8px; cursor: grabbing; z-index: 2; }
+.espace.onglet-glisse .espace-prise { opacity: .9; }
+.onglets-en-glisse .espace:not(.onglet-glisse) { transition: transform .12s; }
+@media (max-width: 640px) { .espace { padding-left: 18px; } }
