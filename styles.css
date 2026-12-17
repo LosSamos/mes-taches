@@ -1131,3 +1131,8 @@ dialog.choix-projets-imp p { margin-bottom: 12px; }
   .page-avec-cote { max-width: 1800px; grid-template-columns: 340px minmax(0, 1fr); column-gap: 40px; }
   .page-large { max-width: 1470px; }
 }
+
+/* Lâcher une tâche sur un onglet : nouveau projet / copie (2.22.4) */
+.deplacer-pied .menu-sous { white-space: normal; }
+.deplacer-nouveau { padding: 4px 6px 2px; }
+.deplacer-nouveau .champ-petit { flex: 1 1 auto; min-width: 0; }

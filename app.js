@@ -42,6 +42,7 @@
     calendrier: ['M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M3 10h18', 'M8 3v4', 'M16 3v4'],
     bas: ['M6 9l6 6 6-6'],
     deplacer: ['M5 12h14', 'M13 6l6 6-6 6', 'M5 5v14'],
+    copier: ['M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z', 'M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1'],
     enveloppe: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M3.5 6.5L12 13l8.5-6.5'],
     dossier: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
     document: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h4'],
@@ -2259,8 +2260,9 @@
         const t = S.taches.find((x) => x.id === li.dataset.id);
         if (!t) return;
         const dans = S.projets.filter((p) => p.onglet === o && p.couleur !== 'gris');
-        if (dans.length === 1) deplacerTache(t, dans[0].id);
-        else { const el = $(`.espace[data-onglet="${CSS.escape(o)}"]`); if (el) menuDeplacerTache(el, t, o); }
+        // 2.22.4 : toujours le choix — un projet de l'onglet, un nouveau projet, ou une copie du projet d'origine.
+        const el = $(`.espace[data-onglet="${CSS.escape(o)}"]`);
+        if (el) menuDeplacerTache(el, t, o);
         return;
       }
       liste.insertBefore(li, place);
@@ -2343,10 +2345,47 @@
     champ.addEventListener('input', remplir);
     champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = zone.querySelector('.menu-item'); if (b) { e.preventDefault(); b.click(); } } });
     remplir();
+    // Lâchée sur un onglet : aussi « Nouveau projet » et « Copier le projet » (sans ses autres tâches).
+    let pied = null;
+    if (seulOnglet) {
+      const source = projetPar(t.projet_id);
+      pied = h('div', { class: 'deplacer-pied' });
+      const options = () => pied.replaceChildren(
+        h('div', { class: 'menu-separateur', role: 'separator' }),
+        h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: nommer },
+          h('span', { class: 'coche' }, icone('plus', 15, 2.4)), h('span', { class: 'menu-libelle' }, 'Nouveau projet…', h('span', { class: 'menu-sous' }, 'La tâche y sera seule'))),
+        source ? h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); deplacerVersNouveau(t, seulOnglet, { titre: source.titre, copie: source }); } },
+          h('span', { class: 'coche' }, icone('copier', 15, 2)), h('span', { class: 'menu-libelle' }, `Copier le projet « ${source.titre} »`, h('span', { class: 'menu-sous' }, 'Même nom, groupement, couleur et lien ; sans les autres tâches'))) : null);
+      const nommer = () => {
+        const nom = h('input', { type: 'text', class: 'champ-petit', placeholder: 'Nom du nouveau projet', maxlength: '120', autocomplete: 'off', 'aria-label': 'Nom du nouveau projet' });
+        const creer = () => { const v = nom.value.trim(); if (!v) { nom.focus(); return; } fermerPopover(); deplacerVersNouveau(t, seulOnglet, { titre: v, groupement: source?.groupement }); };
+        nom.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); creer(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); options(); } });
+        pied.replaceChildren(h('div', { class: 'menu-separateur', role: 'separator' }),
+          h('div', { class: 'liens-ajout deplacer-nouveau' }, nom, h('button', { type: 'button', class: 'bouton bouton-principal bouton-petit', onclick: creer }, 'Créer')));
+        nom.focus();
+      };
+      options();
+    }
     ouvrirPopover(ancre, h('div', { class: 'menu-liste menu-filtre menu-projets', role: 'menu' },
       seulOnglet ? h('div', { class: 'popover-titre menu-titre-deplacer' }, `Déplacer dans « ${seulOnglet} »`) : null,
-      possibles.length > 6 ? champ : null, zone), { classe: 'popover-menu', titre: 'Déplacer vers' });
+      possibles.length > 6 ? champ : null, zone, pied), { classe: 'popover-menu', titre: 'Déplacer vers' });
     if (possibles.length > 6) champ.focus();
+  }
+
+  /** Crée un projet dans l'onglet `onglet` (copie de `copie` au besoin), puis y déplace la tâche. */
+  async function deplacerVersNouveau(t, onglet, { titre, groupement = null, copie = null }) {
+    const g = (copie || {}).groupement || groupement;
+    const r = await essayer(() => api('projet_creer', { methode: 'POST', donnees: { titre, onglet, groupement: S.groupements.includes(g) ? g : S.groupements[0] } }));
+    if (!r) return;
+    const id = r.projet.id;
+    if (copie && ((copie.couleur && copie.couleur !== 'blanc' && copie.couleur !== 'gris') || copie.lien)) {
+      const maj = {};
+      if (copie.couleur && copie.couleur !== 'blanc' && copie.couleur !== 'gris') maj.couleur = copie.couleur;
+      if (copie.lien) maj.lien = copie.lien;
+      await essayer(() => api('projet_modifier', { methode: 'POST', donnees: { id, ...maj } }));
+    }
+    await essayer(charger);
+    await deplacerTache(S.taches.find((x) => x.id === t.id) || t, id);
   }
 
   function tacheAuClavier(e, t) {
