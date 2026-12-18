@@ -1478,7 +1478,7 @@
    * ======================================================= */
 
   window.Noyau = {
-    VERSION_APP: '2.23.1',
+    VERSION_APP: '2.23.2',
     MAX_LIENS, lienValide, GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
     get groupements() { return groupementsAffiches(); },
     get onglets() { return ongletsAffiches(); },

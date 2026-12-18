@@ -2147,7 +2147,7 @@
     { v: 'echeance', l: 'Échéance', court: '' },
     { v: 'livrable', l: 'Livrable', court: 'Livrable' },
     { v: 'du', l: 'Dû', court: 'Dû' },
-    { v: 'attente', l: 'En attente de', court: 'En attente' },
+    { v: 'attente', l: 'EAD', court: 'EAD', long: 'En attente de' },
     { v: 'rdv', l: 'RDV', court: 'RDV' },
   ];
   const sorteDate = (v) => SORTES_DATE.find((x) => x.v === v) || SORTES_DATE[0];
@@ -2166,7 +2166,7 @@
 
   function dateTache(t) {
     if (!t.date) {
-      return h('button', { type: 'button', class: 'rec-bouton date-bouton', 'aria-label': 'Ajouter une date à cette tâche', title: 'Ajouter une date (échéance, livrable, dû, en attente de, RDV)', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => editerDateTache(t, e.currentTarget) }, icone('calendrier', 14, 2.1));
+      return h('button', { type: 'button', class: 'rec-bouton date-bouton', 'aria-label': 'Ajouter une date à cette tâche', title: 'Ajouter une date (échéance, livrable, dû, EAD, RDV)', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => editerDateTache(t, e.currentTarget) }, icone('calendrier', 14, 2.1));
     }
     const s = sorteDate(t.date_sorte);
     const d = lireDate(t.date);
@@ -2174,7 +2174,7 @@
     const quand = n === 0 ? (s.court ? 'aujourd’hui' : 'Aujourd’hui') : n === 1 ? (s.court ? 'demain' : 'Demain') : dateCourte(d);
     return h('button', {
       type: 'button', class: 'date-tache', 'data-etat': etat, 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
-      title: `${s.l} : ${fmtLong.format(d)} (${relatifJours(n)}) — cliquer pour modifier`, onclick: (e) => editerDateTache(t, e.currentTarget),
+      title: `${s.long || s.l} : ${fmtLong.format(d)} (${relatifJours(n)}) — cliquer pour modifier`, onclick: (e) => editerDateTache(t, e.currentTarget),
     }, icone('calendrier', 12, 2.2), s.court ? h('span', { class: 'date-sorte' }, s.court) : null, h('span', null, quand));
   }
 
@@ -2189,7 +2189,7 @@
     };
     const sortes = h('div', { class: 'puces-sorte', role: 'radiogroup', 'aria-label': 'Sorte de date' });
     const majSortes = () => sortes.replaceChildren(...SORTES_DATE.map((x) => h('button', {
-      type: 'button', class: 'puce', role: 'radio', 'aria-checked': String(sorte === x.v), onclick: () => { sorte = x.v; majSortes(); },
+      type: 'button', class: 'puce', role: 'radio', 'aria-checked': String(sorte === x.v), title: x.long || null, 'aria-label': x.long || null, onclick: () => { sorte = x.v; majSortes(); },
     }, x.l)));
     majSortes();
     const raccourci = (libelle, jours) => h('button', { type: 'button', class: 'puce puce-legere', onclick: () => { champ.value = iso(jours()); majApercu(); } }, libelle);
