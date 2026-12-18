@@ -2148,6 +2148,7 @@
     { v: 'livrable', l: 'Livrable', court: 'Livrable' },
     { v: 'du', l: 'Dû', court: 'Dû' },
     { v: 'attente', l: 'En attente de', court: 'En attente' },
+    { v: 'rdv', l: 'RDV', court: 'RDV' },
   ];
   const sorteDate = (v) => SORTES_DATE.find((x) => x.v === v) || SORTES_DATE[0];
 
@@ -2165,7 +2166,7 @@
 
   function dateTache(t) {
     if (!t.date) {
-      return h('button', { type: 'button', class: 'rec-bouton date-bouton', 'aria-label': 'Ajouter une date à cette tâche', title: 'Ajouter une date (échéance, livrable, dû, en attente de)', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => editerDateTache(t, e.currentTarget) }, icone('calendrier', 14, 2.1));
+      return h('button', { type: 'button', class: 'rec-bouton date-bouton', 'aria-label': 'Ajouter une date à cette tâche', title: 'Ajouter une date (échéance, livrable, dû, en attente de, RDV)', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => editerDateTache(t, e.currentTarget) }, icone('calendrier', 14, 2.1));
     }
     const s = sorteDate(t.date_sorte);
     const d = lireDate(t.date);

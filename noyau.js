@@ -221,7 +221,7 @@
   }
 
   /* ---------- Date d'une tâche (2.23) : échéance, livrable, dû, en attente de ---------- */
-  const SORTES_DATE = ['echeance', 'livrable', 'du', 'attente'];
+  const SORTES_DATE = ['echeance', 'livrable', 'du', 'attente', 'rdv'];
   function dateTacheValide(v) {
     if (v === null || v === undefined || v === '') return null;
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v));
@@ -1478,7 +1478,7 @@
    * ======================================================= */
 
   window.Noyau = {
-    VERSION_APP: '2.23.0',
+    VERSION_APP: '2.23.1',
     MAX_LIENS, lienValide, GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
     get groupements() { return groupementsAffiches(); },
     get onglets() { return ongletsAffiches(); },
