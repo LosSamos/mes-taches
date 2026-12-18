@@ -220,6 +220,19 @@
     M.reglages.maj = horodatage();
   }
 
+  /* ---------- Date d'une tâche (2.23) : échéance, livrable, dû, en attente de ---------- */
+  const SORTES_DATE = ['echeance', 'livrable', 'du', 'attente'];
+  function dateTacheValide(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v));
+    if (!m) throw new ErreurNoyau('Date invalide (AAAA-MM-JJ).');
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCMonth() !== +m[2] - 1 || +m[1] < 2000 || +m[1] > 2100) throw new ErreurNoyau('Date invalide.');
+    return String(v);
+  }
+  const sorteDateValide = (v) => (SORTES_DATE.includes(v) ? v : 'echeance');
+  const dateImport = (t) => { try { return dateTacheValide(t.date); } catch { return null; } };
+
   function couleurTacheValide(v) {
     if (v === null || v === undefined || v === '') return 'blanc';
     if (!COULEURS.includes(v) || v === 'gris') throw new ErreurNoyau('Couleur de tâche inconnue.');
@@ -615,6 +628,8 @@
         const c = couleurTacheValide(e.couleur);
         if (c !== (t.couleur || 'blanc')) { t.couleur = c; t.couleur_depuis = c === 'blanc' ? null : maintenant(); }
       }
+      if ('date' in e) t.date = dateTacheValide(e.date);
+      if ('date_sorte' in e) t.date_sorte = sorteDateValide(e.date_sorte);
       toucher(t);
       changer();
       return { tache: versTache(t) };
@@ -1061,6 +1076,7 @@
         uid: t.id, projet_uid: t.projet_id, texte: t.texte, ordre: t.ordre, cree_le: t.cree_le,
         finalise_le: t.finalise_le, recurrence: t.recurrence || null, copie_uid: t.copie_uid || null,
         couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, lien: liensDe(t)[0]?.url || null, liens: liensDe(t),
+        date: t.date || null, date_sorte: t.date ? sorteDateValide(t.date_sorte) : null,
       })),
       couleurs: couleurs ? historique([...ids]).map((c) => ({ projet_uid: c.projet_id, couleur: c.couleur, le: c.le })) : [],
     };
@@ -1320,6 +1336,7 @@
         couleur: COULEURS.includes(t.couleur) && t.couleur !== 'gris' ? t.couleur : 'blanc',
         couleur_depuis: COULEURS.includes(t.couleur) && t.couleur !== 'gris' && t.couleur !== 'blanc' ? (() => { try { return dateHeure(t.couleur_depuis, true); } catch { return null; } })() : null,
         liens: liensImport(t),
+        date: dateImport(t), date_sorte: sorteDateValide(t.date_sorte),
       });
     }
     const couleurs = [];
@@ -1427,6 +1444,7 @@
         id: t.uid, projet_id: t.projet_uid, texte: t.texte, ordre: t.ordre, cree_le: t.cree_le,
         finalise_le: t.finalise_le, recurrence: t.recurrence, copie_uid: t.copie_uid,
         couleur: t.couleur || 'blanc', couleur_depuis: t.couleur_depuis || null, ...(() => { const l = Array.isArray(t.liens) ? t.liens : liensImport(t); return { lien: l[0]?.url || null, liens: l }; })(),
+        date: t.date ? dateImport(t) : null, date_sorte: t.date ? sorteDateValide(t.date_sorte) : null,
       });
       stats.taches_ajoutees++;
     }
@@ -1460,7 +1478,7 @@
    * ======================================================= */
 
   window.Noyau = {
-    VERSION_APP: '2.22.4',
+    VERSION_APP: '2.23.0',
     MAX_LIENS, lienValide, GROUPEMENTS, COULEURS, COULEURS_PROJET, PALETTE_PROJET, FAMILLES_PROJET, ErreurNoyau,
     get groupements() { return groupementsAffiches(); },
     get onglets() { return ongletsAffiches(); },

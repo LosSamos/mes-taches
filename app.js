@@ -10,14 +10,15 @@
    * ======================================================= */
 
   const COULEURS = {
-    'vert':     { nom: 'vert',          groupe: 'urgent' },
-    'jaune':    { nom: 'jaune',         groupe: 'urgent' },
-    'orange':   { nom: 'orange',        groupe: 'urgent' },
-    'rouge':    { nom: 'rouge',         groupe: 'urgent' },
-    'vert-p':   { nom: 'vert pastel',   groupe: 'aprevoir' },
-    'jaune-p':  { nom: 'jaune pastel',  groupe: 'aprevoir' },
-    'orange-p': { nom: 'orange pastel', groupe: 'aprevoir' },
-    'rouge-p':  { nom: 'rouge pastel',  groupe: 'aprevoir' },
+    // 2.23 : chaque couleur pleine a un sens ; la même en pâle = « en pause ».
+    'rouge':    { nom: 'Urgent',                 groupe: 'rouge' },
+    'orange':   { nom: 'Important',              groupe: 'orange' },
+    'jaune':    { nom: 'À prévoir',              groupe: 'jaune' },
+    'vert':     { nom: 'À voir',                 groupe: 'vert' },
+    'rouge-p':  { nom: 'Urgent · en pause',      groupe: 'pause' },
+    'orange-p': { nom: 'Important · en pause',   groupe: 'pause' },
+    'jaune-p':  { nom: 'À prévoir · en pause',   groupe: 'pause' },
+    'vert-p':   { nom: 'À voir · en pause',      groupe: 'pause' },
     'blanc':    { nom: 'blanc',         groupe: 'defaut' },
     'gris':     { nom: 'gris',          groupe: 'complete' },
   };
@@ -25,9 +26,12 @@
   for (const c of Noyau.PALETTE_PROJET) COULEURS[c.id] = { nom: c.nom, groupe: 'projet' };
   const FILTRES_COULEUR = [
     { cle: 'toutes', libelle: 'Toutes les couleurs' },
-    { cle: 'urgent', libelle: 'Urgent', points: ['vert', 'jaune', 'orange', 'rouge'] },
-    { cle: 'aprevoir', libelle: 'À prévoir', points: ['vert-p', 'jaune-p', 'orange-p', 'rouge-p'] },
-    { cle: 'defaut', libelle: 'Par défaut', points: ['blanc'] },
+    { cle: 'rouge', libelle: 'Urgent', points: ['rouge'] },
+    { cle: 'orange', libelle: 'Important', points: ['orange'] },
+    { cle: 'jaune', libelle: 'À prévoir', points: ['jaune'] },
+    { cle: 'vert', libelle: 'À voir', points: ['vert'] },
+    { cle: 'pause', libelle: 'En pause', points: ['rouge-p', 'orange-p', 'jaune-p', 'vert-p'] },
+    { cle: 'defaut', libelle: 'Sans couleur', points: ['blanc'] },
   ];
   const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -2129,12 +2133,92 @@
       prise,
       h('input', { type: 'checkbox', 'aria-label': `Archiver : ${texteBrut(t.texte)}`, onchange: (e) => finaliser(t, li, e.currentTarget) }),
       pastilleTache(t),
-      texte, boutonImagesTache(t), lienTache(t), rec,
+      texte, boutonImagesTache(t), lienTache(t), dateTache(t), rec,
       h('span', { class: 'tache-date', title: `Créée le ${dateLongue(cree)}` }, dateCourte(cree)),
       h('button', { type: 'button', class: 'menu-tache', 'aria-label': `Autres actions : ${texteBrut(t.texte).slice(0, 60)}`, title: 'Modifier ou supprimer', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (e) => menuTache(e.currentTarget, t, texte) }, icone('menu', 16)));
     prise.addEventListener('pointerdown', (e) => glisserTache(e, li, prise, t.projet_id));
     prise.addEventListener('keydown', (e) => tacheAuClavier(e, t));
     return li;
+  }
+
+  /* ---------- Date d'une tâche (2.23) : échéance, livrable, dû, en attente de ---------- */
+
+  const SORTES_DATE = [
+    { v: 'echeance', l: 'Échéance', court: '' },
+    { v: 'livrable', l: 'Livrable', court: 'Livrable' },
+    { v: 'du', l: 'Dû', court: 'Dû' },
+    { v: 'attente', l: 'En attente de', court: 'En attente' },
+  ];
+  const sorteDate = (v) => SORTES_DATE.find((x) => x.v === v) || SORTES_DATE[0];
+
+  /** Où en est une date : retard, aujourd'hui, bientôt (3 jours), plus tard. */
+  function etatDate(isoJour) {
+    const n = joursEntre(aujourdhui(), lireDate(isoJour));
+    return { n, etat: n < 0 ? 'retard' : n === 0 ? 'aujourdhui' : n <= 3 ? 'bientot' : 'plus-tard' };
+  }
+  function relatifJours(n) {
+    if (n === 0) return 'aujourd’hui';
+    if (n === 1) return 'demain';
+    if (n === -1) return 'hier';
+    return n > 0 ? `dans ${n} jours` : `il y a ${-n} jours`;
+  }
+
+  function dateTache(t) {
+    if (!t.date) {
+      return h('button', { type: 'button', class: 'rec-bouton date-bouton', 'aria-label': 'Ajouter une date à cette tâche', title: 'Ajouter une date (échéance, livrable, dû, en attente de)', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => editerDateTache(t, e.currentTarget) }, icone('calendrier', 14, 2.1));
+    }
+    const s = sorteDate(t.date_sorte);
+    const d = lireDate(t.date);
+    const { n, etat } = etatDate(t.date);
+    const quand = n === 0 ? (s.court ? 'aujourd’hui' : 'Aujourd’hui') : n === 1 ? (s.court ? 'demain' : 'Demain') : dateCourte(d);
+    return h('button', {
+      type: 'button', class: 'date-tache', 'data-etat': etat, 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+      title: `${s.l} : ${fmtLong.format(d)} (${relatifJours(n)}) — cliquer pour modifier`, onclick: (e) => editerDateTache(t, e.currentTarget),
+    }, icone('calendrier', 12, 2.2), s.court ? h('span', { class: 'date-sorte' }, s.court) : null, h('span', null, quand));
+  }
+
+  function editerDateTache(t, ancre) {
+    let sorte = t.date ? sorteDate(t.date_sorte).v : 'echeance';
+    const champ = h('input', { type: 'date', class: 'champ-petit champ-date', value: t.date || '', 'aria-label': 'Date' });
+    const apercu = h('p', { class: 'lien-apercu' });
+    const majApercu = () => {
+      if (!champ.value) { apercu.textContent = 'Choisis une date.'; return; }
+      const { n } = etatDate(champ.value);
+      apercu.textContent = `${fmtLong.format(lireDate(champ.value))} — ${relatifJours(n)}`;
+    };
+    const sortes = h('div', { class: 'puces-sorte', role: 'radiogroup', 'aria-label': 'Sorte de date' });
+    const majSortes = () => sortes.replaceChildren(...SORTES_DATE.map((x) => h('button', {
+      type: 'button', class: 'puce', role: 'radio', 'aria-checked': String(sorte === x.v), onclick: () => { sorte = x.v; majSortes(); },
+    }, x.l)));
+    majSortes();
+    const raccourci = (libelle, jours) => h('button', { type: 'button', class: 'puce puce-legere', onclick: () => { champ.value = iso(jours()); majApercu(); } }, libelle);
+    const vendredi = () => { const a = aujourdhui(); const x = (5 - a.getDay() + 7) % 7; return plusJours(a, x === 0 ? 7 : x); };
+    const enregistrer = async (valeur = champ.value) => {
+      if (valeur && !/^\d{4}-\d{2}-\d{2}$/.test(valeur)) { champ.focus(); return; }
+      fermerPopover(true);
+      const donnees = { id: t.id, date: valeur || null };
+      if (valeur) donnees.date_sorte = sorte;
+      if ((t.date || null) === donnees.date && (!valeur || sorteDate(t.date_sorte).v === sorte)) return;
+      const r = await essayer(() => api('tache_modifier', { methode: 'POST', donnees }));
+      if (!r) return;
+      Object.assign(t, r.tache);
+      if (!editionActive) rendre();
+    };
+    champ.addEventListener('input', majApercu);
+    champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); enregistrer(); } });
+    majApercu();
+    ouvrirPopover(ancre, [
+      h('div', { class: 'popover-titre' }, t.date ? 'Date de la tâche' : 'Ajouter une date'),
+      sortes,
+      champ,
+      h('div', { class: 'puces-sorte' }, raccourci('Aujourd’hui', aujourdhui), raccourci('Demain', () => plusJours(aujourdhui(), 1)), raccourci('Vendredi', vendredi), raccourci('Dans 1 semaine', () => plusJours(aujourdhui(), 7))),
+      apercu,
+      h('div', { class: 'pied-pop' },
+        t.date ? h('button', { type: 'button', class: 'bouton bouton-texte a-gauche date-retirer', onclick: () => enregistrer('') }, 'Retirer la date') : null,
+        h('button', { type: 'button', class: 'bouton bouton-texte', onclick: () => fermerPopover(true) }, 'Annuler'),
+        h('button', { type: 'button', class: 'bouton bouton-principal', onclick: () => enregistrer() }, 'Enregistrer')),
+    ], { titre: 'Date de la tâche', classe: 'pop-date', aligner: 'droite' });
+    champ.focus();
   }
 
   /* ---------- Modifier / supprimer une tâche (2.13) : jamais sur un simple clic ---------- */
@@ -2146,6 +2230,7 @@
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); editerLiensTache(t, ancre); } }, icone('lien'), (t.liens || []).length ? `Liens (${t.liens.length})…` : 'Ajouter un lien…'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuRecurrence(ancre, t); } }, icone('recurrence'), t.recurrence ? 'Modifier la répétition…' : 'Répéter…'),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuCouleurTache(ancre, t); } }, h('span', { class: 'coche' }, h('span', { class: 'point fond-couleur', 'data-couleur': t.couleur || 'blanc' })), 'Couleur…'),
+      h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); editerDateTache(t, ancre); } }, icone('calendrier'), h('span', { class: 'menu-libelle' }, t.date ? 'Date…' : 'Ajouter une date…'), t.date ? h('span', { class: 'menu-compte menu-valeur' }, dateCourte(lireDate(t.date))) : null),
       h('button', { type: 'button', class: 'menu-item', role: 'menuitem', onclick: () => { fermerPopover(); menuDeplacerTache(ancre, t); } }, icone('deplacer'), 'Déplacer vers un autre projet…'),
       h('div', { class: 'menu-separateur', role: 'separator' }),
       h('button', { type: 'button', class: 'menu-item danger', role: 'menuitem', onclick: () => { fermerPopover(); supprimerTache(t); } }, icone('corbeille'), 'Supprimer la tâche')),
@@ -2407,7 +2492,7 @@
   function trierTachesProjet(p, mode) {
     const taches = tachesDe(p.id);
     const avant = taches.map((t) => t.id);
-    const rang = (t) => ({ urgent: 0, aprevoir: 1 }[groupeTache(t)] ?? 2);
+    const rang = (t) => ({ rouge: 0, orange: 1, jaune: 2, vert: 3, pause: 4 }[groupeTache(t)] ?? 5);
     const cmp = {
       alpha: (a, b) => texteBrut(a.texte).localeCompare(texteBrut(b.texte), 'fr', { sensitivity: 'base', numeric: true }),
       anciennes: (a, b) => (a.cree_le < b.cree_le ? -1 : a.cree_le > b.cree_le ? 1 : 0),
@@ -2617,7 +2702,7 @@
     const depuis = c !== 'blanc' && t.couleur_depuis ? ` depuis le ${fmtCourt.format(lireDate(t.couleur_depuis))}` : '';
     return h('button', {
       type: 'button', class: 'pastille-tache', 'data-couleur': c, 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
-      'aria-label': c === 'blanc' ? 'Donner une couleur à cette tâche' : `Couleur : ${nom}${depuis}. Changer la couleur`,
+      'aria-label': c === 'blanc' ? 'Donner une couleur à cette tâche' : `Couleur : ${nom}${depuis}${depuis.endsWith('.') ? '' : '.'} Changer la couleur`,
       title: c === 'blanc' ? 'Couleur de la tâche' : `${nom.charAt(0).toUpperCase() + nom.slice(1)}${depuis}`,
       onclick: (e) => menuCouleurTache(e.currentTarget, t),
     }, h('span', { class: 'rond' }));
@@ -2625,15 +2710,17 @@
 
   function menuCouleurTache(ancre, t) {
     const actuelle = t.couleur || 'blanc';
-    const nuance = (c) => h('button', {
-      type: 'button', class: 'nuance', 'data-couleur': c, 'aria-label': c === 'blanc' ? 'Aucune couleur' : COULEURS[c].nom,
+    // 2.23 : une ligne par sens ; à gauche la couleur pleine, à droite la même « en pause ».
+    const choix = (c, libelle) => h('button', {
+      type: 'button', class: 'choix-couleur', 'data-couleur': c, 'aria-label': c === 'blanc' ? 'Sans couleur' : COULEURS[c].nom,
       'aria-pressed': String(actuelle === c), onclick: () => { fermerPopover(true); if (c !== actuelle) changerCouleurTache(t, c); },
-    }, h('span', { class: 'rond fond-couleur' }));
+    }, h('span', { class: 'rond fond-couleur', 'aria-hidden': 'true' }), h('span', null, libelle));
     ouvrirPopover(ancre, [
-      h('div', null, h('div', { class: 'groupe-libelle' }, 'Urgent'), h('div', { class: 'nuancier' }, ['vert', 'jaune', 'orange', 'rouge'].map(nuance))),
-      h('div', null, h('div', { class: 'groupe-libelle' }, 'À prévoir'), h('div', { class: 'nuancier' }, ['vert-p', 'jaune-p', 'orange-p', 'rouge-p'].map(nuance))),
-      h('div', null, h('div', { class: 'groupe-libelle' }, 'Aucune'), h('div', { class: 'nuancier' }, [nuance('blanc')])),
-    ], { titre: 'Couleur de la tâche', aligner: 'gauche' });
+      h('div', { class: 'choix-couleurs' },
+        ['rouge', 'orange', 'jaune', 'vert'].flatMap((c) => [choix(c, COULEURS[c].nom), choix(`${c}-p`, 'En pause')]),
+        choix('blanc', 'Sans couleur')),
+    ], { titre: 'Couleur de la tâche', aligner: 'gauche', classe: 'pop-couleur-tache' });
+    $('.pop-couleur-tache [aria-pressed="true"]')?.focus();
   }
 
   async function changerCouleurTache(t, c) {
